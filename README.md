@@ -6,7 +6,7 @@ Example gameplay : https://www.twitch.tv/videos/2962777236
 Install:
   1. Unzip this folder anywhere
   2. Double-click install.bat
-  3. Press Enter (or paste your game path if not on M:)
+  3. Press Enter (or paste your game path if not on C:)
   4. Launch OPERATOR with --vr (VR) or normally (flat)
 
 Usage (Note Janky) :
