@@ -17,15 +17,12 @@ Config:
 Uninstall:
   Delete BepInEx\plugins\OperatorVR\
   Delete UnityOpenXR.dll and openxr_loader.dll from OPERATOR_Data\Plugins\x86_64\
+  (To remove BepInEx entirely, delete the BepInEx folder)
 
 Known limitations:
   - NVG in VR: IR scene visible but no lens image
   - Weapon bench: UI visible but not clickable
   - HTrace Motion Vectors console warning (cosmetic)
-
-Requires:
-  - BepInEx 5 installed
-  - SteamVR (or other OpenXR runtime)
 
 Changelog (v1.4.0):
   - Converted to native OpenXR loader (openxr_loader.dll)
@@ -33,4 +30,7 @@ Changelog (v1.4.0):
   - Shadow distance raised to 200m, shadows enabled in VR
   - AllowDLSS kept true (preserves MotionVectors for NVG)
   - ModPlacementCanvas no longer repositioned by FlattenMenus
-  - NVG overlay disabled (game handles natively in VR)   
+  - NVG in VR: overlay disabled. The game's NVG IR image is rendered by
+    custom HDRP passes (NvgLensStencilCustomPass, IR OBJECTS) that don't
+    support stereo rendering. Fix requires a custom stereo-aware IR
+    render pass fed to the lens shader. See NightVision.cs for context.  
