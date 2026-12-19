@@ -1,6 +1,8 @@
 OPERATOR VR MOD v1.4.0
 ======================
 
+Example gameplay : https://www.twitch.tv/videos/2962777236
+
 Install:
   1. Unzip this folder anywhere
   2. Double-click install.bat
@@ -13,6 +15,7 @@ Usage (Note Janky) :
   Make any changes you want in FLAT mode, 
   including loading into the armory and modifying guns or STARTING YOUR MISSION.
   Once at your desired level/mission/mode then press F4 to start VR.  
+  Press F9 to stop VR when you need to Restart Operation 
 
 Controls:
   F4 - Start/Stop VR
