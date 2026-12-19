@@ -7,6 +7,13 @@ Install:
   3. Press Enter (or paste your game path if not on M:)
   4. Launch OPERATOR with --vr (VR) or normally (flat)
 
+Usage (Note Janky) :
+  Let the game load to the main menu
+  Press F9 at the main menu. 
+  Make any changes you want in FLAT mode, 
+  including loading into the armory and modifying guns or STARTING YOUR MISSION.
+  Once at your desired level/mission/mode then press F4 to start VR.  
+
 Controls:
   F4 - Start/Stop VR
   F9 - Stop VR
