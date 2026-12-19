@@ -1,0 +1,14 @@
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\bin\Release\net6.0\OperatorVR.deps.json
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\bin\Release\net6.0\OperatorVR.dll
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\bin\Release\net6.0\OperatorVR.pdb
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\bin\Release\net6.0\Unity.XR.Management.dll
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.csproj.AssemblyReference.cache
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.AssemblyInfoInputs.cache
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.AssemblyInfo.cs
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.csproj.CoreCompileInputs.cache
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.csproj.Up2Date
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.dll
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\refint\OperatorVR.dll
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\OperatorVR.pdb
+C:\Users\aqua\Desktop\OPERATOR VR MOD\OPERATOR-VR-MOD-main\obj\Release\net6.0\ref\OperatorVR.dll
