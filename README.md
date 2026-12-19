@@ -34,3 +34,5 @@ Changelog (v1.4.0):
     custom HDRP passes (NvgLensStencilCustomPass, IR OBJECTS) that don't
     support stereo rendering. Fix requires a custom stereo-aware IR
     render pass fed to the lens shader. See NightVision.cs for context.  
+
+Info : Hey guys, I just finished getting this working and decided to release this for anyone interested.. it's best right to play daytime missions, with already customized loadouts. NVG is badly working and the VR controls are mostly untested and unused still, but this is mostly a POC to support the VR rendering pipeline for V10 which changed the game engine to Unity 6.6 and rendering to HDRP
