@@ -77,7 +77,9 @@ internal static class LaptopClickLog
     }
 
     // Standing only in VR (the user's choice, 2026-11-03): Interact at a laptop doesn't sit you down; the pad goes to
-    // our mission screen standing over it instead (MissionScreen)
+    // our mission screen standing over it instead (MissionScreen).
+    // Hybrid (2026-12-19): with Menus.MissionScreenNativeLaptop the laptop keeps the game's own session (its DreamOS
+    // UI works, floated by LaptopPanel); the standing screen is then only the overview and the window screen's pad.
     private static bool s_accessSkipped;
 
     [HarmonyPatch(typeof(MissionLaptop), nameof(MissionLaptop.AccessLaptop))]
@@ -87,7 +89,7 @@ internal static class LaptopClickLog
         try
         {
             Log($"AccessLaptop '{__instance.name}'");
-            if (MissionScreen.StandingMode)
+            if (MissionScreen.StandingMode && !Plugin.MissionScreenNativeLaptop.Value)
             {
                 s_accessSkipped = true;
                 // Missions are chosen at the window's screen where there is one (the user's choice), else here
@@ -97,6 +99,8 @@ internal static class LaptopClickLog
                     Log("AccessLaptop skipped: missions are chosen at the window screen");
                 return false;
             }
+            if (MissionScreen.StandingMode)
+                Log("AccessLaptop left to the game (MissionScreenNativeLaptop); the standing screen steps aside");
         }
         catch (Exception e) { Log($"access log error {e.Message}"); }
         return true;

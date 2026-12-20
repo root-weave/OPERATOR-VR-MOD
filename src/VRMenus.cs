@@ -1,4 +1,4 @@
-using Il2CppInterop.Runtime;
+﻿using Il2CppInterop.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -69,13 +69,38 @@ public class VRMenus : MonoBehaviour
 
     private void Awake() => s_instance = this;
     private float _nextScan;
+    private float _nextModPlacementLogAt;
     private bool _wasRunning;
 
     // F7, not F11: the user's keyboard has no F11
-    private const int VK_F7 = 0x76;
+    private const int VK_F7 = 0x76, VK_ESCAPE = 0x1B;
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
     private bool _f7Down;
+    private bool _escDown;
+
+    // Which canvases are up when ESC is pressed: the pause menu's exact name, so its size boost can target it
+    private void LogEscMenus()
+    {
+        var esc = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+        if (!esc || _escDown)
+        {
+            _escDown = esc;
+            return;
+        }
+        _escDown = true;
+        if (!Plugin.Diagnostics.Value)
+            return;
+        foreach (var kv in _converted)
+        {
+            var c = kv.Value.Canvas;
+            if (c == null || !c.isActiveAndEnabled)
+                continue;
+            var rt = c.GetComponent<RectTransform>();
+            Plugin.Logger.LogInfo($"[Menus] ESC candidate: '{LaptopDiagnostics.Path(c.transform)}' sort={c.sortingOrder} " +
+                                  $"w={rt.rect.width * c.transform.lossyScale.x:0.00} m boost={PauseMenuBoost(c):0.00}");
+        }
+    }
     private int _maskLogs;
     // F7 steps through these (metres); small rooms like character customisation put walls closer than 1.5 m
     private static readonly float[] DistanceSteps = { 1.5f, 1.0f, 0.6f };
@@ -99,18 +124,35 @@ public class VRMenus : MonoBehaviour
     // The health and map screen's backing is a blurred picture of the view behind it (Kamgam BlurredBackgroundImage).
     // On a monitor it's frosted glass; in VR it's one flat copy of the scene hanging in front of the real 3D one,
     // which looked like the world poking through the menu and felt sickening (2026-11-03). In VR each one is switched
-    // off and a plain dark backing put in its place (Menus.PlainBackdrops)
+    // off and a plain dark backing put in its place (Menus.PlainBackdrops).
+    // The type is looked up by name: Unity 6.7 removed the package, and a missing type must not stop the build.
     private readonly HashSet<IntPtr> _plainDone = new();
     private float _nextBackdropScan;
+    private static Type s_blurType;
+    private bool _blurLooked;
 
     private void PlainBackdrops()
     {
         if (!Plugin.PlainBackdrops.Value || Time.unscaledTime < _nextBackdropScan)
             return;
         _nextBackdropScan = Time.unscaledTime + 1f;
-        foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppType.Of<Kamgam.UGUIBlurredBackground.BlurredBackgroundImage>(), FindObjectsInactive.Include, FindObjectsSortMode.None))
+        if (!_blurLooked)
         {
-            var blur = o.TryCast<Kamgam.UGUIBlurredBackground.BlurredBackgroundImage>();
+            _blurLooked = true;
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                s_blurType = a.GetType("Kamgam.UGUIBlurredBackground.BlurredBackgroundImage");
+                if (s_blurType != null)
+                    break;
+            }
+            if (s_blurType == null)
+                Plugin.Logger.LogInfo("[Menus] The game has no blurred menu backdrops any more (Kamgam BlurredBackgroundImage not found); nothing to swap");
+        }
+        if (s_blurType == null)
+            return;
+        foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppType.From(s_blurType), FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            var blur = o.TryCast<UnityEngine.UI.Graphic>();
             if (blur == null)
                 continue;
             if (_plainDone.Contains(blur.Pointer))
@@ -142,6 +184,11 @@ public class VRMenus : MonoBehaviour
     private void LateUpdate()
     {
         using var __t = ModTime.Measure("VRMenus");
+        // Reference state of the attach-point bubbles, logged in flat and VR alike (same hover in both modes =
+        // what "visible" looks like vs what we get)
+        try { LogSlotMarkerState(); } catch { }
+        try { LogPlacementRig(); } catch { }
+        try { LogEscMenus(); } catch { }
         var running = OpenXRBootstrap.IsRunning;
         if (!running)
         {
@@ -176,8 +223,101 @@ public class VRMenus : MonoBehaviour
         }
     }
 
-    // Canvases already looked at and left alone (nested, world-space, or under a camera): skipped without asking the
-    // game about each one four times a second. Forgotten every 10 s, in case the game switches one to overlay
+    // SlotMarker state of the mod placement screen, in flat and VR, logged when it changes: a flat hover is the
+    // reference for what a visible attach bubble looks like (position, size, cull, alpha, layer)
+    private float _nextMarkerStateLog;
+    private readonly Dictionary<IntPtr, string> _markerStates = new();
+
+    // V10 placement rig telemetry: the camera it projects through, the canvas it shows and its screen-space
+    // knobs - logged in flat and VR alike when they change (Diagnostics only)
+    private string _lastRigState = "";
+    private float _nextRigLog;
+
+    private void LogPlacementRig()
+    {
+        if (!Plugin.Diagnostics.Value || Time.unscaledTime < _nextRigLog)
+            return;
+        _nextRigLog = Time.unscaledTime + 2f;
+        try
+        {
+            var rig = AttachmentSystem.Weapons.WeaponAttachmentPlacementRig.Find();
+            if (rig == null)
+            {
+                if (_lastRigState != "none")
+                {
+                    _lastRigState = "none";
+                    Plugin.Logger.LogInfo("[Rig] V10 placement rig: not found");
+                }
+                return;
+            }
+            var cam = rig.Cam;
+            var oc = rig.OverlayCanvas;
+            var content = rig.UiContent;
+            var state = $"cam='{(cam == null ? "-" : cam.name)}' camPixels={(cam == null ? "-" : $"{cam.pixelWidth}x{cam.pixelHeight}")} " +
+                        $"overlay='{(oc == null ? "-" : oc.name)}' mode={(oc == null ? "-" : oc.renderMode.ToString())} " +
+                        $"overlayScale={(oc == null ? 0f : oc.transform.lossyScale.x):0.00000} " +
+                        $"content='{(content == null ? "-" : LaptopDiagnostics.Path(content))}' " +
+                        $"snapPercent={rig.SnapScreenPercent:0.00} dragDepth={rig.FreeDragDepth:0.00}";
+            if (state != _lastRigState)
+            {
+                _lastRigState = state;
+                Plugin.Logger.LogInfo($"[Rig] V10 placement rig: {state}");
+            }
+        }
+        catch (Exception e)
+        {
+            if (_lastRigState != "error")
+            {
+                _lastRigState = "error";
+                Plugin.Logger.LogError($"[Rig] {e.GetType().Name}: {e.Message}");
+            }
+        }
+    }
+
+    private void LogSlotMarkerState()
+    {
+        if (!Plugin.Diagnostics.Value || Time.unscaledTime < _nextMarkerStateLog)
+            return;
+        _nextMarkerStateLog = Time.unscaledTime + 5f;
+        foreach (var c in UnityEngine.Object.FindObjectsOfType<UnityEngine.Canvas>())
+        {
+            if (c == null || !c.isActiveAndEnabled)
+                continue;
+            // Any screen that could hold mount markers, in flat and VR: the loadout editor's are not
+            // under a canvas named ModPlacement
+            var n = c.name;
+            if (!n.Contains("ModPlacement") && !n.Contains("Bench") && !n.Contains("Modding") &&
+                !n.Contains("Gear") && !n.Contains("Character") && !n.Contains("Inventory"))
+                continue;
+            var total = 0;
+            var active = 0;
+            var sb = new System.Text.StringBuilder();
+            foreach (var rt in c.GetComponentsInChildren<RectTransform>(true))
+            {
+                if (rt == null || !rt.name.StartsWith("SlotMarker"))
+                    continue;
+                total++;
+                if (!rt.gameObject.activeInHierarchy)
+                    continue;
+                active++;
+                if (active > 4)
+                    continue;
+                var cr = rt.GetComponent<CanvasRenderer>();
+                var gr = rt.GetComponent<UnityEngine.UI.Graphic>();
+                sb.Append($" ['{rt.name}' pos={rt.position} w={(rt.rect.width * rt.lossyScale.x):0.000} " +
+                          $"cull={(cr == null ? "?" : cr.cull.ToString())} alpha={(gr == null ? -1f : gr.color.a):0.00} layer={rt.gameObject.layer}]");
+            }
+            if (total == 0)
+                continue;
+            var state = $"{active}/{total} mode={c.renderMode}";
+            if (_markerStates.TryGetValue(c.Pointer, out var last) && last == state)
+                continue;
+            _markerStates[c.Pointer] = state;
+            Plugin.Logger.LogInfo($"[Menus] SlotMarker state '{LaptopDiagnostics.Path(c.transform)}': {state}{sb}");
+        }
+    }
+
+    // Canvases already looked at and left alone (nested, world-space, or under a camera): skipped without asking the    // game about each one four times a second. Forgotten every 10 s, in case the game switches one to overlay
     private readonly HashSet<IntPtr> _notOverlay = new();
     private float _forgetNotOverlayAt;
 
@@ -230,10 +370,17 @@ public class VRMenus : MonoBehaviour
         if (cam == null)
             return;
 
-        // Diagnostic: check ModPlacementCanvas state
-        foreach (var cv in UnityEngine.Object.FindObjectsOfType<UnityEngine.Canvas>())
-            if (cv != null && cv.name.Contains("ModPlacement"))
-                Plugin.Logger.LogInfo($"[Menus] '{cv.name}': renderMode={cv.renderMode}, root={cv.isRootCanvas}, underCam={cv.GetComponentInParent<Camera>() != null}");
+        // Diagnostic (throttled): ModPlacementCanvas state can explain why bench mod clicks fail.
+        if (Plugin.Diagnostics.Value && Time.unscaledTime >= _nextModPlacementLogAt)
+        {
+            _nextModPlacementLogAt = Time.unscaledTime + 2f;
+            foreach (var cv in UnityEngine.Object.FindObjectsOfType<UnityEngine.Canvas>())
+            {
+                if (cv == null || !cv.name.Contains("ModPlacement"))
+                    continue;
+                Plugin.Logger.LogInfo($"[Menus] '{cv.name}': renderMode={cv.renderMode}, root={cv.isRootCanvas}, underCam={cv.GetComponentInParent<Camera>() != null}, active={cv.isActiveAndEnabled}");
+            }
+        }
 
         // LateUpdate runs with the game's own camera pose (head pose is only added at render time)
         var ct = cam.transform;
@@ -274,25 +421,6 @@ public class VRMenus : MonoBehaviour
         }
         if (benchPages < 2)
             nearestBench = IntPtr.Zero;
-        // ModPlacementCanvas is WorldSpace (game update); pin it to the bench page in VR only
-        if (OpenXRBootstrap.IsRunning && s_currentBench != IntPtr.Zero)
-        {
-            var benchPageCanvas = _converted.Values.FirstOrDefault(v => v.Canvas != null && v.Canvas.Pointer == s_currentBench);
-            if (benchPageCanvas.Canvas != null)
-            {
-                foreach (var cv in UnityEngine.Object.FindObjectsOfType<UnityEngine.Canvas>())
-                {
-                    if (cv == null || !cv.name.Contains("ModPlacement")) continue;
-                    if (cv.transform.parent != benchPageCanvas.Canvas.transform)
-                        cv.transform.SetParent(benchPageCanvas.Canvas.transform, true);
-                    if (cv.worldCamera != Camera.main)
-                    {
-                        cv.worldCamera = Camera.main;
-                        Plugin.Logger.LogInfo($"[Menus] '{cv.name}': worldCamera set to GAME CAMERA");
-                    }
-                }
-            }
-        }
         var dead = new List<IntPtr>();
         var neededLayers = 0;
         foreach (var kv in _converted)
@@ -307,6 +435,37 @@ public class VRMenus : MonoBehaviour
 
             var t = s.Canvas.transform;
             var pixelsWide = Mathf.Max(1f, s.SizeDelta.x);
+
+            // The mod placement screen: pinned onto the open bench page when there is one (readable, next to the
+            // gun), otherwise placed like an ordinary menu. Not matched to the game camera any more - that put its
+            // writing across the headset's whole 110Â° view, which was far too large to use. The attach bubbles are
+            // put back onto the weapon by VRPointer's ray remap, which works at any panel size.
+            if (s.Canvas.name.Contains("ModPlacement"))
+            {
+                if (!s.Canvas.isActiveAndEnabled)
+                    continue;
+                if (s.Canvas.renderMode != RenderMode.WorldSpace)
+                {
+                    s.Canvas.renderMode = RenderMode.WorldSpace;
+                    Plugin.Logger.LogInfo("[Menus] 'ModPlacementCanvas' put back to WorldSpace");
+                }
+                Canvas page = null;
+                foreach (var v in _converted.Values)
+                    if (v.Canvas != null && v.Canvas.Pointer == s_currentBench)
+                    {
+                        page = v.Canvas;
+                        break;
+                    }
+                if (page != null)
+                {
+                    var pageT = page.transform;
+                    var parentScale = t.parent != null ? Mathf.Max(1e-6f, t.parent.lossyScale.y) : 1f;
+                    t.SetPositionAndRotation(pageT.position - pageT.forward * 0.002f, pageT.rotation);
+                    t.localScale = Vector3.one * (pageT.lossyScale.y / parentScale);
+                    continue;
+                }
+            }
+
             // The game's infil map at mission start goes on the mission screen, as a page of it (the user's wish,
             // 2026-11-03), instead of floating in front
             if (MissionScreen.TryPagePose(s.Canvas, s.SizeDelta, out var pagePos, out var pageRot, out var pageWidth))
@@ -315,7 +474,7 @@ public class VRMenus : MonoBehaviour
                 t.localScale = Vector3.one * (pageWidth / pixelsWide);
                 continue;
             }
-            var scale = width * TabScreenScale(s.Canvas, tabOpen) / pixelsWide;
+            var scale = width * PauseMenuBoost(s.Canvas) * BenchScreenBoost(s.Canvas) * TabScreenScale(s.Canvas, tabOpen) / pixelsWide;
             // Higher sort orders sit slightly closer so stacked menus don't flicker through each other.
             // Rank rather than raw sortingOrder: sort=100 put a fade 20 cm in front of everything else
             var d = distance - SortRank(s.Canvas.sortingOrder) * 0.005f;
@@ -363,7 +522,7 @@ public class VRMenus : MonoBehaviour
                     // TextMeshPro (sharp at any size), so in the headset only a bigger page makes it easier to read
                     // (the user, 2026-11-10)
                     var pinScale = Plugin.MenuWidth.Value * Vector3.Distance(ct.position, s.PinPos) / WidthReferenceDistance / pixelsWide
-                                   * Mathf.Clamp(Plugin.BenchPageSize.Value, 0.5f, 2.5f);
+                                   * Mathf.Clamp(Plugin.BenchPageSize.Value, 0.5f, 3f);
                     t.SetPositionAndRotation(s.PinPos, s.PinRot);
                     t.localScale = new Vector3(pinScale, pinScale, pinScale);
                     continue;
@@ -425,6 +584,33 @@ public class VRMenus : MonoBehaviour
             return mult;
         if (tabOpen && _healthUI != null && _healthUI.transform.IsChildOf(c.transform))
             return mult;
+        return 1f;
+    }
+
+    /// <summary>
+    /// Bench screens are dense full-screen UIs (3840x1080): at ordinary menu size their writing is tiny. While the
+    /// weapon bench is open they grow by Menus.BenchPageSize like the bench page itself. The page and the mod
+    /// placement canvas are sized elsewhere (they are pinned together), so they're left out here.
+    /// </summary>
+    private static float BenchScreenBoost(Canvas c)
+    {
+        if (!OpenXRBootstrap.IsRunning || c == null)
+            return 1f;
+        var n = c.name;
+        if (n.StartsWith("AttachmentBenchCanvas"))
+            return 1f;
+        var benchScreen = n.Contains("Mag Manager") || n.Contains("MagManager") || n.Contains("Sling") || n.Contains("ModPlacement");
+        return benchScreen ? Mathf.Clamp(Plugin.BenchPageSize.Value, 0.5f, 3f) : 1f;
+    }
+
+    // The pause / ESC menu (and the rest of the PlayMenu screens) read a little small: 25% bigger now
+    private static float PauseMenuBoost(Canvas c)
+    {
+        if (!OpenXRBootstrap.IsRunning || c == null)
+            return 1f;
+        for (var t = c.transform; t != null; t = t.parent)
+            if (t.name == "PlayMenu")
+                return 1.35f;
         return 1f;
     }
 
@@ -516,3 +702,6 @@ public class VRMenus : MonoBehaviour
         _converted.Clear();
     }
 }
+
+
+

@@ -198,7 +198,6 @@ public class NightVision : MonoBehaviour
 
     private void Apply()
     {
-        return;
 
         var cam = Camera.main;
         if (cam == null)
@@ -248,15 +247,8 @@ public class NightVision : MonoBehaviour
         foreach (var (t, s) in _lenses)
         {
             t.localScale = s * k;
-            var lensRenderer = t.GetComponent<Renderer>();
-            if (lensRenderer != null && lensRenderer.sharedMaterial != null)
-            {
-                var mat = new Material(lensRenderer.sharedMaterial);
-                var c = mat.color;
-                c.a = 0.0f;
-                mat.color = c;
-                lensRenderer.material = mat;
-            }
+            // Keep the lens material as-is: the game's shader renders the NVG image on it.
+            // (Forcing alpha to 0 hid the lens image in VR.)
         }
 
 

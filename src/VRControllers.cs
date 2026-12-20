@@ -28,6 +28,8 @@ public class VRControllers : MonoBehaviour
     private bool _pressed;
     private Vector2 _lastUv = new(-1f, -1f);
     private bool _loggedDevice, _loggedNoDevice;
+    private IntPtr _beamLoggedFor;
+    private int _touchNoteLogs;
 
     private void Update()
     {
@@ -86,12 +88,27 @@ public class VRControllers : MonoBehaviour
                     VRPointer.MoveMouseToViewport(uv.x, uv.y);
                     _lastUv = uv;
                 }
+                // One line per canvas, to see the beam reaching the UI at all
+                if (_beamLoggedFor != target.Pointer)
+                {
+                    _beamLoggedFor = target.Pointer;
+                    Plugin.Logger.LogInfo($"[Controllers] Beam on '{target.name}' uv=({uv.x:0.00}, {uv.y:0.00})");
+                }
                 // With Touch controls on, the trigger already presses the Shoot key (left mouse), which clicks the UI;
                 // a second click here would double up
-                if (!_pressed && trigger >= PressAt && !TouchKeys.Active)
+                if (!_pressed && trigger >= PressAt)
                 {
-                    _pressed = true;
-                    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, (UIntPtr)(ulong)TouchKeys.OurInputMark);
+                    if (TouchKeys.Active)
+                    {
+                        if (_touchNoteLogs++ < 3)
+                            Plugin.Logger.LogInfo("[Controllers] Trigger pressed; touch controls own the click (not clicking twice)");
+                    }
+                    else
+                    {
+                        _pressed = true;
+                        Plugin.Logger.LogInfo($"[Controllers] Trigger press at uv=({uv.x:0.00}, {uv.y:0.00}) on '{target.name}'");
+                        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, (UIntPtr)(ulong)TouchKeys.OurInputMark);
+                    }
                 }
             }
             if (_pressed && trigger <= ReleaseAt)
@@ -109,6 +126,7 @@ public class VRControllers : MonoBehaviour
         if (!_pressed)
             return;
         _pressed = false;
+        Plugin.Logger.LogInfo("[Controllers] Trigger release");
         mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, (UIntPtr)(ulong)TouchKeys.OurInputMark);
     }
 

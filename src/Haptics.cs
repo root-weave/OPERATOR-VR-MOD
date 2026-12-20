@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Il2CppInterop.Runtime;
 using UnityEngine;
 using UnityEngine.XR;
@@ -85,46 +85,84 @@ public class Haptics : MonoBehaviour
             foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppType.Of<IRLaserLight>(), FindObjectsSortMode.None))
             {
                 var l = o.TryCast<IRLaserLight>();
-			}
-		}
-	}
-
-//                if (l != null && l.weapon != null && l.weapon.Pointer == weapon.Pointer)
-//                    list.Add(l);
-//            }
-//            _IRLaserLights = list.ToArray();
-//            try { _IRLaserLightObjects = weapon.IRLaserLights != null ? weapon.IRLaserLights.Count : 0; } catch { _IRLaserLightObjects = 0; }
-//            if (newGun)
-//            {
-//                _IRLaserLightState = -1;   // a new gun: learn its state without speaking
-//                _IRLaserLightListed = false;
-//            }
-//            if (!_IRLaserLightListed && (_IRLaserLights.Length > 0 || _IRLaserLightObjects > 0))
-//            {
-//                _IRLaserLightListed = true;
-//                var names = new System.Collections.Generic.List<string>();
-//                try { foreach (var g in weapon.IRLaserLights) if (g != null) names.Add($"{g.name} (active {g.activeSelf})"); } catch { }
-//                Plugin.Logger.LogInfo($"[Voice] '{weapon.name}': {_IRLaserLights.Length} IRLaserLight script(s), lightState " +
-//                                      $"{string.Join("/", Array.ConvertAll(_IRLaserLights, l => l.lightState.ToString()))}; IRLaserLight list: {string.Join(", ", names)}");
-//            }
-//        }
-//        var state = 0;
-//        foreach (var l in _IRLaserLights)
-//            if (l != null && l.lightState != 0)
-//            {
-//                state = l.lightState;
-//                break;
-//            }
-//        // No IRLaserLight script: the gun's IRLaserLight list, on when one of them is switched on
-//        if (_IRLaserLights.Length == 0 && _IRLaserLightObjects > 0)
-//            try { foreach (var g in weapon.IRLaserLights) if (g != null && g.activeSelf) { state = 1; break; } } catch { }
-//        if (state == _IRLaserLightState)
-//            return;
-//        if (_IRLaserLightState >= 0 && (state == 0) != (_IRLaserLightState == 0))
-//            VoiceBridge.IRLaserLight(state != 0);
-//        if (_IRLaserLightLogs++ < 10)
-//            Plugin.Logger.LogInfo($"[Voice] IRLaserLight state {_IRLaserLightState} -> {state} ({_IRLaserLights.Length} IRLaserLight part(s) on the gun)");
-//        _IRLaserLightState = state;
+                                var lt = l.GetType();
+                var lw = lt.GetProperty("weapon")?.GetValue(l) as Component;
+                if (lw == null) lw = lt.GetField("weapon")?.GetValue(l) as Component;
+                if (l != null && lw != null && lw.Pointer == weapon.Pointer)
+                    list.Add(l);
+            }
+            _IRLaserLights = list.ToArray();
+                        try
+            {
+                var listProp = weapon.GetType().GetProperty("IRLaserLights")?.GetValue(weapon);
+                if (listProp == null) listProp = weapon.GetType().GetField("IRLaserLights")?.GetValue(weapon);
+                var col = listProp as System.Collections.ICollection;
+                _IRLaserLightObjects = col != null ? col.Count : 0;
+            }
+            catch { _IRLaserLightObjects = 0; }
+            if (newGun)
+            {
+                _IRLaserLightState = -1;   // a new gun: learn its state without speaking
+                _IRLaserLightListed = false;
+            }
+            if (!_IRLaserLightListed && (_IRLaserLights.Length > 0 || _IRLaserLightObjects > 0))
+            {
+                _IRLaserLightListed = true;
+                var names = new System.Collections.Generic.List<string>();
+                                try
+                {
+                    var listProp = weapon.GetType().GetProperty("IRLaserLights")?.GetValue(weapon);
+                    if (listProp == null) listProp = weapon.GetType().GetField("IRLaserLights")?.GetValue(weapon);
+                    var en = listProp as System.Collections.IEnumerable;
+                    if (en != null)
+                        foreach (var gObj in en)
+                        {
+                            var go = gObj as UnityEngine.GameObject;
+                            if (go != null) names.Add($"{go.name} (active {go.activeSelf})");
+                        }
+                }
+                catch { }
+                Plugin.Logger.LogInfo($"[Voice] '{weapon.name}': {_IRLaserLights.Length} IRLaserLight script(s), lightState " +
+                                      $"{string.Join("/", Array.ConvertAll(_IRLaserLights, l => { var stObj = l.GetType().GetProperty("lightState")?.GetValue(l); if (stObj == null) stObj = l.GetType().GetField("lightState")?.GetValue(l); return stObj != null ? stObj.ToString() : "?"; }))}; IRLaserLight list: {string.Join(", ", names)}");
+            }
+        }
+        var state = 0;
+        foreach (var l in _IRLaserLights)
+                        if (l != null)
+            {
+                var stObj = l.GetType().GetProperty("lightState")?.GetValue(l);
+                if (stObj == null) stObj = l.GetType().GetField("lightState")?.GetValue(l);
+                var ls = 0;
+                try { ls = Convert.ToInt32(stObj); } catch { }
+                if (ls != 0)
+                {
+                    state = ls;
+                    break;
+                }
+            }
+        // No IRLaserLight script: the gun's IRLaserLight list, on when one of them is switched on
+        if (_IRLaserLights.Length == 0 && _IRLaserLightObjects > 0)
+                        try
+            {
+                var listProp = weapon.GetType().GetProperty("IRLaserLights")?.GetValue(weapon);
+                if (listProp == null) listProp = weapon.GetType().GetField("IRLaserLights")?.GetValue(weapon);
+                var en = listProp as System.Collections.IEnumerable;
+                if (en != null)
+                    foreach (var gObj in en)
+                    {
+                        var go = gObj as UnityEngine.GameObject;
+                        if (go != null && go.activeSelf) { state = 1; break; }
+                    }
+            }
+            catch { }
+        if (state == _IRLaserLightState)
+            return;
+        if (_IRLaserLightState >= 0 && (state == 0) != (_IRLaserLightState == 0))
+            VoiceBridge.IRLaserLight(state != 0);
+        if (_IRLaserLightLogs++ < 10)
+            Plugin.Logger.LogInfo($"[Voice] IRLaserLight state {_IRLaserLightState} -> {state} ({_IRLaserLights.Length} IRLaserLight part(s) on the gun)");
+        _IRLaserLightState = state;
+    }
 //    }
 
     // Spoken "activate IRLaserLight" / "turn off IRLaserLight" (VoiceCommands): taps the game's IRLaserLight toggle (IRLaserLightsToggle, mouse
@@ -220,3 +258,8 @@ public class Haptics : MonoBehaviour
         }
     }
 }
+
+
+
+
+

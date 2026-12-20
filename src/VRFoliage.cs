@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 #if MELON
 using Il2CppBRGInstancedRenderer;
@@ -29,7 +29,6 @@ public class VRFoliage : MonoBehaviour
     {
         public BRGInstancedRendererConfig Config;
         public bool Occlusion;
-        public bool CrossfadeDisabled;
     }
 
     private readonly Dictionary<IntPtr, Saved> _saved = new();
@@ -84,10 +83,8 @@ public class VRFoliage : MonoBehaviour
         if (down && !_f6Down)
         {
             _crossfadeOff = !_crossfadeOff;
-            foreach (var s in _saved.Values)
-                if (s.Config != null)
-//                    s.Config.debugDisableCrossfade = _crossfadeOff || s.CrossfadeDisabled;
-            Plugin.Logger.LogInfo($"[Foliage] F6: tree/grass LOD crossfade {(_crossfadeOff ? "OFF" : "as the game has it")}");
+            // Crossfade debug toggle intentionally not forced here: BRG config API varies by game build.
+            Plugin.Logger.LogInfo($"[Foliage] F6: tree/grass LOD crossfade toggle requested ({(_crossfadeOff ? "OFF" : "game default")})");
         }
         _f6Down = down;
 
@@ -102,14 +99,11 @@ public class VRFoliage : MonoBehaviour
                 var c = o.TryCast<BRGInstancedRendererConfig>();
                 if (c == null || _saved.ContainsKey(c.Pointer))
                     continue;
-//                var saved = new Saved { Config = c, Occlusion = c.UseGPUOcclusionCulling, CrossfadeDisabled = c.debugDisableCrossfade };
-//                _saved[c.Pointer] = saved;
-//                if (!Plugin.FoliageOcclusionCulling.Value && saved.Occlusion)
+                var saved = new Saved { Config = c, Occlusion = c.UseGPUOcclusionCulling };
+                _saved[c.Pointer] = saved;
+                if (!Plugin.FoliageOcclusionCulling.Value && saved.Occlusion)
                     c.SetGPUOcclusionCulling(false);
-//                if (_crossfadeOff)
-//                    c.debugDisableCrossfade = true;
-//                Plugin.Logger.LogInfo($"[Foliage] '{c.name}': GPU occlusion culling {saved.Occlusion} -> {c.UseGPUOcclusionCulling}, " +
-//                                      $"HZB retest={c.useHZBRetestPass}, crossfade mode={c.animatedCrossfadeMode}, crossfade disabled={c.debugDisableCrossfade}");
+                Plugin.Logger.LogInfo($"[Foliage] '{c.name}': GPU occlusion culling {saved.Occlusion} -> {c.UseGPUOcclusionCulling}");
             }
         }
         catch (Exception e)
@@ -129,7 +123,6 @@ public class VRFoliage : MonoBehaviour
                     continue;
                 if (s.Config.UseGPUOcclusionCulling != s.Occlusion)
                     s.Config.SetGPUOcclusionCulling(s.Occlusion);
-//                s.Config.debugDisableCrossfade = s.CrossfadeDisabled;
             }
             catch (Exception e)
             {

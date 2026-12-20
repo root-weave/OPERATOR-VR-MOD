@@ -1,34 +1,86 @@
-# build.ps1 — compile, deploy to game, and pack redist
+﻿# build.ps1 - compile, deploy to the game, and refresh the redist folder
+#
+#   .\build.ps1
+#   .\build.ps1 -GameDir "D:\SteamLibrary\steamapps\common\OPERATOR"
+#
+# The game is found from -GameDir, the OPERATOR_DIR environment variable, or the
+# Steam library folders, so no machine-specific path is needed.
 
-$GamePlugins = "M:\SteamLibrary\steamapps\common\OPERATOR\BepInEx\plugins\OperatorVR"
-$Redist      = "C:\Users\aqua\Desktop\OPERATOR VR MOD\redist"
+param(
+    [string]$GameDir
+)
+
+$ErrorActionPreference = "Stop"
+Set-Location -Path $PSScriptRoot
+
+function Find-OperatorGame {
+    if ($GameDir) { return $GameDir }
+    if ($env:OPERATOR_DIR) { return $env:OPERATOR_DIR }
+    $candidates = @()
+    $steam = (Get-ItemProperty -Path "HKCU:\Software\Valve\Steam" -Name SteamPath -ErrorAction SilentlyContinue).SteamPath
+    if ($steam) {
+        $vdf = Join-Path $steam "steamapps\libraryfolders.vdf"
+        if (Test-Path $vdf) {
+            foreach ($m in [regex]::Matches((Get-Content $vdf -Raw), '"path"\s+"([^"]+)"')) {
+                $lib = $m.Groups[1].Value -replace '\\\\', '\'
+                $candidates += Join-Path $lib "steamapps\common\OPERATOR"
+            }
+        }
+        $candidates += Join-Path $steam "steamapps\common\OPERATOR"
+    }
+    $candidates += "C:\Program Files (x86)\Steam\steamapps\common\OPERATOR"
+    foreach ($c in $candidates) {
+        if (Test-Path (Join-Path $c "OPERATOR_Data")) { return $c }
+    }
+    return $null
+}
+
+$GameDir = Find-OperatorGame
+if (-not $GameDir -or -not (Test-Path (Join-Path $GameDir "OPERATOR_Data"))) {
+    Write-Host "Could not find OPERATOR. Pass -GameDir '<path to OPERATOR>' or set OPERATOR_DIR." -ForegroundColor Red
+    exit 1
+}
+$GameDir     = (Resolve-Path $GameDir).Path
+$GamePlugins = Join-Path $GameDir "BepInEx\plugins\OperatorVR"
+$Managed     = Join-Path $GameDir "OPERATOR_Data\Managed"
 $OutDir      = "bin\Release\net6.0"
-$Managed = "M:\SteamLibrary\steamapps\common\OPERATOR\OPERATOR_Data\Managed"
+$Redist      = Join-Path $PSScriptRoot "redist"
 
-# 1. Clean + build
-Write-Host "Building..." -ForegroundColor Cyan
-dotnet build OperatorVR.csproj -c Release
+$op = Get-Process -Name "OPERATOR" -ErrorAction SilentlyContinue
+if ($op) {
+    Write-Host "OPERATOR.exe is running. Close the game first so OperatorVR.dll can be copied." -ForegroundColor Red
+    exit 1
+}
+
+# 1. Build (Release)
+Write-Host "Building (Release) for '$GameDir'..." -ForegroundColor Cyan
+dotnet build OperatorVR.csproj -c Release -p:GameDir="$GameDir" -v minimal
 if ($LASTEXITCODE -ne 0) { Write-Host "Build failed" -ForegroundColor Red; exit 1 }
 
-# 2. Deploy to game
-Write-Host "Deploying to game..." -ForegroundColor Cyan
+$dll = Join-Path $OutDir "OperatorVR.dll"
+if (!(Test-Path $dll)) { Write-Host "Build output missing: $dll" -ForegroundColor Red; exit 1 }
+
+# 2. Deploy to the game
+Write-Host "Deploying to the game..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $GamePlugins | Out-Null
-Copy-Item "$OutDir\OperatorVR.dll" $GamePlugins -Force
-# Copy any other files the mod needs (manifest, config, etc.)
-# Copy-Item "operator.vrmanifest" $GamePlugins -Force
+Copy-Item $dll $GamePlugins -Force
+foreach ($name in @("Unity.XR.Management.dll", "Unity.XR.OpenXR.dll", "Unity.XR.CoreUtils.dll")) {
+    $src = Join-Path $Managed $name
+    if (Test-Path $src) { Copy-Item $src $GamePlugins -Force }
+    else { Write-Host "Warning: missing $src" -ForegroundColor Yellow }
+}
 
-Copy-Item "$Managed\Unity.XR.Management.dll" $GamePlugins -Force
-Copy-Item "$Managed\Unity.XR.OpenXR.dll" $GamePlugins -Force
-Copy-Item "$Managed\Unity.XR.CoreUtils.dll" $GamePlugins -Force   
-
-# 3. Pack redist (clean folder, overwrite everything)
-Write-Host "Packing redist..." -ForegroundColor Cyan
+# 3. Refresh the redist folder
+Write-Host "Refreshing the redist folder..." -ForegroundColor Cyan
 if (Test-Path $Redist) { Remove-Item $Redist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Redist | Out-Null
-Copy-Item "$OutDir\OperatorVR.dll" $Redist -Force
-# Copy-Item "operator.vrmanifest" $Redist -Force
-# Copy-Item "README.md" $Redist -Force
+Copy-Item $dll $Redist -Force
+foreach ($name in @("Unity.XR.Management.dll", "Unity.XR.OpenXR.dll", "Unity.XR.CoreUtils.dll")) {
+    $src = Join-Path $Managed $name
+    if (Test-Path $src) { Copy-Item $src $Redist -Force }
+}
 
 Write-Host "Done." -ForegroundColor Green
+Write-Host "  DLL:    $dll"
 Write-Host "  Game:   $GamePlugins"
-Write-Host "  Redist: $Redist"   
+Write-Host "  Redist: $Redist"

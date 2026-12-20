@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime;
@@ -367,7 +367,7 @@ public class TouchKeys : MonoBehaviour
             _interactSent = true;
             _sentAt = now;
             Set(m, true);
-            Plugin.Logger.LogInfo($"[Touch] Interact pressed (aim {_lastAimGap:0.0}° off where you look)");
+            Plugin.Logger.LogInfo($"[Touch] Interact pressed (aim {_lastAimGap:0.0}Â° off where you look)");
             Haptics.Pulse(XRNode.RightHand, 0.25f, 0.03f);
         }
 
@@ -401,7 +401,7 @@ public class TouchKeys : MonoBehaviour
     /// In a range booth (near its target switch, whose parts are named "Forwards" = move the target away and
     /// "Backwards" = bring it back): gun pointing ahead (or at the switch) uses Forwards, pointing at the floor uses
     /// Backwards, calling its Interact() this frame as the game does while F is held on it. Picking the small part by
-    /// looking at it was awkward in VR. The switch sits low, so aiming at it already points the gun ~20-30° down:
+    /// looking at it was awkward in VR. The switch sits low, so aiming at it already points the gun ~20-30Â° down:
     /// only a clear point at the floor means back.
     /// Returns true if one was used.
     /// </summary>
@@ -450,7 +450,7 @@ public class TouchKeys : MonoBehaviour
         if (_lastUsedHandle == null || _lastUsedHandle.Pointer != best.Pointer)
         {
             _lastUsedHandle = best;
-            Plugin.Logger.LogInfo($"[Touch] Range switch '{best.name}' (value {best.value:0.##}) used, gun {gunDown:0}° down " +
+            Plugin.Logger.LogInfo($"[Touch] Range switch '{best.name}' (value {best.value:0.##}) used, gun {gunDown:0}Â° down " +
                                   $"({bestDist:0.00} m away)");
         }
         return true;
@@ -500,13 +500,24 @@ public class TouchKeys : MonoBehaviour
             }
             if (_localPlayer == null)
                 return;
-            string Text(TMPro.TextMeshProUGUI t) => t == null || !t.isActiveAndEnabled ? "" : t.text;
-//            var prompt = $"{Text(_localPlayer.interactTxt)} | {Text(_localPlayer.InteractionContextText)}";
-//            if (prompt != _lastPrompt)
-//            {
-//                _lastPrompt = prompt;
-//                Plugin.Logger.LogInfo($"[Touch] Prompt: {prompt.Replace("\n", " / ")}");
-//           }
+                        static string Text(TMPro.TextMeshProUGUI t) => t == null || !t.isActiveAndEnabled ? "" : t.text;
+            string GetText(string name)
+            {
+                try
+                {
+                    var t = _localPlayer.GetType().GetProperty(name)?.GetValue(_localPlayer) as TMPro.TextMeshProUGUI;
+                    if (t == null)
+                        t = _localPlayer.GetType().GetField(name)?.GetValue(_localPlayer) as TMPro.TextMeshProUGUI;
+                    return Text(t);
+                }
+                catch { return ""; }
+            }
+            var prompt = $"{GetText("interactTxt")} | {GetText("InteractionContextText")}";
+            if (prompt != _lastPrompt)
+            {
+                _lastPrompt = prompt;
+                Plugin.Logger.LogInfo($"[Touch] Prompt: {prompt.Replace("\n", " / ")}");
+            }
         }
         catch (Exception e)
         {
@@ -518,7 +529,8 @@ public class TouchKeys : MonoBehaviour
     /// <summary>True while the player is holding a range target handle (its inputActive), which the game moves with the mouse.</summary>
     private bool IsDraggingHandle()
     {
-        if (Plugin.Diagnostics.Value) LogPromptChanges();
+        if (Plugin.Diagnostics.Value)
+            LogPromptChanges();
         RefreshHandles();
 
         InteractableRangeTargetHandle active = null;
@@ -553,7 +565,7 @@ public class TouchKeys : MonoBehaviour
     /// <summary>
     /// Mouse pixels (right/down = positive) that move the game's aim towards where the right controller points:
     /// up/down if pitch, left/right if yaw. The game's mouse sensitivity is unknown, so this is a proportional
-    /// loop: each frame closes part of the gap. Up/down was confirmed to go the right way (gaps stay under ~3°).
+    /// loop: each frame closes part of the gap. Up/down was confirmed to go the right way (gaps stay under ~3Â°).
     /// The view doesn't follow (head + view yaw); only the game's aim, which the weapon follows, does.
     /// </summary>
     private Vector2 HandAimCorrection(UnityEngine.XR.InputDevice right, bool pitch, bool yaw)
@@ -591,7 +603,7 @@ public class TouchKeys : MonoBehaviour
         var yawGap = yaw ? Mathf.DeltaAngle(gameYaw, handYaw) : 0f;
 
         // Guard: if the game turned the opposite way to the mouse the yaw loop would spin the player round. It used to
-        // switch left/right aim off for the session when the gap stayed over 60° for a second, but that also happens
+        // switch left/right aim off for the session when the gap stayed over 60Â° for a second, but that also happens
         // when the game just won't turn for a moment (an animation, a scene change), and then the gun felt locked
         // for the rest of the game. Now only a gap still growing after a second counts as a spin, and aim comes back
         // after 3 s
@@ -613,7 +625,7 @@ public class TouchKeys : MonoBehaviour
                 {
                     _yawFailed = true;
                     _yawRetryAt = Time.unscaledTime + 3f;
-                    Plugin.Logger.LogWarning($"[Touch] Left/right hand aim is running away (gap {_yawGapAtStart:0}° -> {yawGap:0}° in a second); paused for 3 s");
+                    Plugin.Logger.LogWarning($"[Touch] Left/right hand aim is running away (gap {_yawGapAtStart:0}Â° -> {yawGap:0}Â° in a second); paused for 3 s");
                     // Twice it ran away with the virtual stock on (2026-11-04): switch the stock off cleanly too
                     ResetStock("the aim ran away");
                     yawGap = 0f;
@@ -630,8 +642,8 @@ public class TouchKeys : MonoBehaviour
         {
             _aimLogs++;
             _nextAimLog = Time.unscaledTime + 1f;
-            Plugin.Logger.LogInfo($"[Touch] Hand aim: pitch hand {handPitch:0.0}° game {gamePitch:0.0}°, yaw hand {handYaw:0.0}° game {gameYaw:0.0}° " +
-                                  $"(view {_viewYaw:0.0}°) -> mouse {px.x:0.0}, {px.y:0.0} px");
+            Plugin.Logger.LogInfo($"[Touch] Hand aim: pitch hand {handPitch:0.0}Â° game {gamePitch:0.0}Â°, yaw hand {handYaw:0.0}Â° game {gameYaw:0.0}Â° " +
+                                  $"(view {_viewYaw:0.0}Â°) -> mouse {px.x:0.0}, {px.y:0.0} px");
         }
         return px;
     }
@@ -642,7 +654,7 @@ public class TouchKeys : MonoBehaviour
     // left/right and up/down by exactly as much as the line from the stock to the left hand does since you pressed,
     // starting from where the right hand was aiming (no jump).
     // History (2026-11-04): engaging by bringing the hands together jumped and flickered. The next version turned a
-    // whole frame built on the line, and the log showed it engaging with the left hand 60-97° off the aim (beside the
+    // whole frame built on the line, and the log showed it engaging with the left hand 60-97Â° off the aim (beside the
     // right hand, not in front): the aim then moved sideways to the hand and was hard to steer, and in toggle mode it
     // stayed on with the aim stuck ("controls went static"). Now it engages only with the left hand in front, uses
     // plain left/right + up/down changes, and switches itself off if the left hand leaves (taken off the gun)
@@ -761,7 +773,7 @@ public class TouchKeys : MonoBehaviour
             return 1f / (1f + tau / dt);
         }
 
-        // Left/right (around the circle, so 359° -> 1° is a 2° step) and up/down, each filtered on its own
+        // Left/right (around the circle, so 359Â° -> 1Â° is a 2Â° step) and up/down, each filtered on its own
         var yawStep = Mathf.DeltaAngle(_smYaw, yaw);
         var dYaw = yawStep / dt;
         _smDYaw += Alpha(dCutoff, dt) * (dYaw - _smDYaw);
@@ -880,7 +892,7 @@ public class TouchKeys : MonoBehaviour
         if (want != 0)
             Press(want < 0 ? (int)KeyCode.Q : (int)KeyCode.E, true);
         Plugin.Logger.LogInfo($"[Touch] Head lean: {(want < 0 ? "lean left" : want > 0 ? "lean right" : "upright")} " +
-                              $"(tilt {_lastTilt:0.0}°, your upright is {_tiltRest:0.0}°)");
+                              $"(tilt {_lastTilt:0.0}Â°, your upright is {_tiltRest:0.0}Â°)");
         _headLean = want;
     }
 
@@ -997,7 +1009,7 @@ public class TouchKeys : MonoBehaviour
                 _stockLine0 = _stockLine = line;
                 _stockAim0 = handDir;
                 _stockAwaySince = -1f;
-                Plugin.Logger.LogInfo($"[Touch] Virtual stock on (left hand {dist * 100f:0} cm from the stock, {off:0}° off " +
+                Plugin.Logger.LogInfo($"[Touch] Virtual stock on (left hand {dist * 100f:0} cm from the stock, {off:0}Â° off " +
                                       "the aim): moving the left hand aims");
             }
         }
@@ -1238,7 +1250,7 @@ public class TouchKeys : MonoBehaviour
 
     // Bench drag (2026-11-04): with the arrow on the weapon (empty space, not the page), holding the click and swinging
     // the right controller left/right turns the weapon, as dragging with the mouse does. The game's own drag reads the
-    // mouse's movement, and the IRLaserLight places the arrow without any (the log: "weapon turned 0.0°" on every press)
+    // mouse's movement, and the IRLaserLight places the arrow without any (the log: "weapon turned 0.0Â°" on every press)
     private bool _benchDragging, _benchClickWas;
     private float _benchDragYaw;
 
@@ -1726,7 +1738,7 @@ public class TouchKeys : MonoBehaviour
     // Auto-ADS (2026-11-04, "Can we have auto-ADS"): raise the gun to your face and the game aims down the sights, as
     // if the Aim button (left trigger) were held; lower it and it stops. "At your face" = the right controller within
     // Controls.AutoAdsDistance of the eyes and pointing within AutoAdsAngle of where you look. It lets go a little
-    // further out (5 cm, 10°) so it doesn't flicker at the edge. The left trigger still aims as before
+    // further out (5 cm, 10Â°) so it doesn't flicker at the edge. The left trigger still aims as before
     private bool _autoAdsOn;
     private int _autoAdsLogs;
 
@@ -1751,7 +1763,7 @@ public class TouchKeys : MonoBehaviour
         var on = dist <= maxDist && angle <= maxAngle;
         if (on != _autoAdsOn && _autoAdsLogs++ < 20)
             Plugin.Logger.LogInfo($"[Touch] Auto-ADS {(on ? "on" : "off")}: hand {dist * 100f:0} cm from the eyes, " +
-                                  $"pointing {angle:0}° off where you look");
+                                  $"pointing {angle:0}Â° off where you look");
         _autoAdsOn = on;
         return on;
     }
@@ -1839,3 +1851,4 @@ public class TouchKeys : MonoBehaviour
         };
     }
 }
+

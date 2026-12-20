@@ -25,7 +25,7 @@ public class BodyHider : MonoBehaviour
     // that left the pouch magazines, holstered pistol, tourniquet and the like floating below you; the gun in your
     // hands is kept anyway (under the hands or the active weapon's parent), and so is a magazine once it's in a hand
     // ("ATAK Marker" objects are the map's own markers, drawn for the tablet's map: left alone)
-    private static readonly string[] KeepNames = { "NVG", "ATAK Marker" };
+    private static readonly string[] KeepNames = { "NVG", "ATAK Marker", "Watch" };
     // The chest tablet (ATAK) shows only while the left hand is on it (the game puts the hand there when you open it).
     // Always shown, it floated beside the gun once the rest of the body was hidden and looked stuck to the right hand
     private static readonly string[] TabletNames = { "Tablet" };
@@ -39,7 +39,28 @@ public class BodyHider : MonoBehaviour
     // (its body shows too when you look down). Switching on SK_Arms_Full instead "looked terrible"
     private static readonly string[] KeepSkinned = { "Arm", "Hand", "Glove", "Sleeve", "Shirt" };
 
+    // Full body keeps the lower body and gear, but never head-mounted things: the camera sits inside the head
+    private static readonly string[] FullBodyHide = { "Head", "Helmet", "Mask", "Face", "Hair", "Eye", "NVG", "Ear" };
+
+    private static bool FullBodyKeeps(Renderer r, Transform t)
+    {
+        for (var p = t; p != null; p = p.parent)
+            for (var i = 0; i < FullBodyHide.Length; i++)
+                if (p.name.IndexOf(FullBodyHide[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+        var n = r.name;
+        if (n.IndexOf("Leg", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            n.IndexOf("Feet", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            n.IndexOf("Foot", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            n.IndexOf("Boot", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            n.IndexOf("Pant", StringComparison.OrdinalIgnoreCase) >= 0)
+            return true;
+        // Gear, clothing and accessories: everything that isn't the body skin itself
+        return !n.StartsWith("SK_");
+    }
+
     private GameObject _player;
+    private bool _watchLogged, _ikTold;
     private float _nextScan;
     private bool _wasRunning;
     private readonly Dictionary<IntPtr, (Renderer r, ShadowCastingMode mode)> _hidden = new();
@@ -191,6 +212,33 @@ public class BodyHider : MonoBehaviour
         var hidden = new List<string>();
         var kept = new List<string>();
         var keptGear = new List<string>();
+
+        // Once: anything watch- or cosmetic-like under the player, with its state, to explain the gold watch
+        if (!_watchLogged)
+        {
+            _watchLogged = true;
+            foreach (var r in player.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null)
+                    continue;
+                var path = LaptopDiagnostics.Path(r.transform);
+                if (path.IndexOf("watch", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    path.IndexOf("cosmetic", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    path.IndexOf("bracelet", StringComparison.OrdinalIgnoreCase) < 0 &&
+                    path.IndexOf("gold", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                Plugin.Logger.LogInfo($"[Body] watch-like '{path}' enabled={r.enabled} shadows={r.shadowCastingMode}");
+            }
+        }
+
+        // Full body IK needs tracker input; until that's wired (and testable with devices) the game's own
+        // animation drives the body
+        if (Plugin.FullBodyIK.Value && !_ikTold)
+        {
+            _ikTold = true;
+            Plugin.Logger.LogInfo("[Body] FullBodyIK on: no tracker input is wired to the body yet; using the game's own body animation.");
+        }
+
         foreach (var r in player.GetComponentsInChildren<Renderer>(true))
         {
             if (r == null || _tablets.ContainsKey(r.Pointer))
@@ -226,6 +274,12 @@ public class BodyHider : MonoBehaviour
                 // Listed with where it hangs, leaving out the gun's own parts
                 if (r.TryCast<SkinnedMeshRenderer>() == null && !IsUnderAny(t, weaponParents))
                     keptGear.Add($"{r.name} @ {Parents(t, 4)}");
+                continue;
+            }
+            // Full body (Rendering.FullBody): keep the lower body and gear, still hiding head-mounted things
+            if (Plugin.FullBody.Value && FullBodyKeeps(r, t))
+            {
+                kept.Add(r.name);
                 continue;
             }
             if (r.TryCast<SkinnedMeshRenderer>() != null && NameHas(r.name, KeepSkinned))

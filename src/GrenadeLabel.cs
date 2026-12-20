@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 #if MELON
@@ -26,7 +26,7 @@ public class GrenadeLabel : MonoBehaviour
     private const int MaxCopies = 6;
     // Each copy is this big (largest side), spaced this far apart; lines this far apart
     private const float CopySize = 0.025f, CopyGap = 0.032f, LineGap = 0.034f;
-    // Where the top line sits from the eye: 0.4 m ahead (the camera's near plane is 0.3 m), about 15° down. Above the
+    // Where the top line sits from the eye: 0.4 m ahead (the camera's near plane is 0.3 m), about 15Â° down. Above the
     // grenade it was hard to see: the arm holds it out about 0.9 m away
     private static readonly Vector3 InView = new(0f, -0.11f, 0.4f);
     private static readonly Color HeldColour = new(1f, 0.85f, 0.2f), OtherColour = new(0.9f, 0.9f, 0.9f);
@@ -150,18 +150,29 @@ public class GrenadeLabel : MonoBehaviour
 
     /// <summary>Whether a grenade of this kind (plain name) is in hand or on the vest.</summary>
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
-    private bool Carries(string kind)
+        private bool Carries(string kind)
     {
-//        var pouch = _me.GrenadeV2Pouch;
-//        if (pouch == null)
-            return true;   // can't tell: try anyway
-//        for (var i = 0; i < pouch.childCount; i++)
+        try
         {
-//            var c = pouch.GetChild(i);
-//            if (c != null && c.gameObject.activeSelf && DisplayName(BaseName(c.name)) == kind)
-                return true;
+            // API name varies across game builds; use transform lookup to avoid hard interop dependency.
+            Transform pouch = null;
+            var meT = _me != null ? _me.transform : null;
+            if (meT != null)
+                pouch = meT.Find("GrenadeV2Pouch");
+            if (pouch == null)
+                return true;   // can't tell: try anyway
+            for (var i = 0; i < pouch.childCount; i++)
+            {
+                var c = pouch.GetChild(i);
+                if (c != null && c.gameObject.activeSelf && DisplayName(BaseName(c.name)) == kind)
+                    return true;
+            }
+            return false;
         }
-        return false;
+        catch
+        {
+            return true; // can't tell: try anyway
+        }
     }
 
     private void FindMe()
@@ -443,3 +454,4 @@ public class GrenadeLabel : MonoBehaviour
             SetLayer(t.GetChild(i), layer);
     }
 }
+

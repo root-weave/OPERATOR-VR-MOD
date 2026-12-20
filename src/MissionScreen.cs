@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime;
@@ -197,7 +197,7 @@ public class MissionScreen : MonoBehaviour
                 foreach (var (vk, name) in new[] { (VK_W, "W"), (VK_S, "S"), (VK_A, "A"), (VK_D, "D"), (VK_8, "8"), (VK_C, "C"), (0x20, "Space"), (0x51, "Q"), (0x45, "E"), (0x10, "Shift") })
                     if ((GetAsyncKeyState(vk) & 0x8000) != 0)
                         keys.Add(name);
-                Plugin.Logger.LogInfo($"[Missions] View jumped {moved.magnitude * 100f:0} cm, turned {turned:0}° in one frame " +
+                Plugin.Logger.LogInfo($"[Missions] View jumped {moved.magnitude * 100f:0} cm, turned {turned:0}Â° in one frame " +
                                       $"(keys down: {(keys.Count > 0 ? string.Join(" ", keys) : "none")}, camera '{cam.name}' under '{cam.root.name}')");
             }
         }
@@ -215,6 +215,14 @@ public class MissionScreen : MonoBehaviour
             if (!StandingMode || OperationsManager.singleton == null || MissionLaptopNetworkState.instance == null)
             {
                 ReleaseControl("VR or the operation room left");
+                Hide();
+                return;
+            }
+            // The game's own laptop session is up (Interact at the laptop with MissionScreenNativeLaptop): it owns
+            // the UI and the keys, so the standing screen steps aside (LaptopPanel floats its screen in VR)
+            if (LaptopClickLog.CurrentLaptop != null)
+            {
+                ReleaseControl("the game's own laptop session is up");
                 Hide();
                 return;
             }
@@ -1043,7 +1051,7 @@ public class MissionScreen : MonoBehaviour
         _title.enableAutoSizing = true;
         _title.fontSizeMin = 48f;
         _title.fontSizeMax = 96f;
-        _title.enableWordWrapping = false;
+        _title.textWrappingMode = TextWrappingModes.NoWrap;
         _sub = Label(body, "Sub", new Vector2(0.035f, 0.71f), new Vector2(0.64f, 0.76f), 26f, TextAlignmentOptions.TopLeft);
         _sub.color = TextDim;
         _sub.characterSpacing = 8f;
@@ -1089,7 +1097,7 @@ public class MissionScreen : MonoBehaviour
             text.enableAutoSizing = true;
             text.fontSizeMin = 20f;
             text.fontSizeMax = 32f;
-            text.enableWordWrapping = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
             text.overflowMode = TextOverflowModes.Ellipsis;
             _rowUi.Add((border.GetComponent<Image>(), back.GetComponent<Image>(), num, text));
         }
@@ -1209,27 +1217,27 @@ public class MissionScreen : MonoBehaviour
         switch (_step)
         {
             case Step.Operations:
-                SetText(_kicker, _simulation ? "TRAINING  ·  SIMULATIONS" : "COMMAND  ·  LIVE OPERATIONS");
+                SetText(_kicker, _simulation ? "TRAINING  Â·  SIMULATIONS" : "COMMAND  Â·  LIVE OPERATIONS");
                 SetText(_title, _simulation ? "SIMULATIONS" : "OPERATIONS");
-                SetText(_sub, $"SELECT AN OPERATION   ·   {stickSide} {(_simulation ? "LEFT: OPERATIONS" : "RIGHT: SIMULATIONS")}");
+                SetText(_sub, $"SELECT AN OPERATION   Â·   {stickSide} {(_simulation ? "LEFT: OPERATIONS" : "RIGHT: SIMULATIONS")}");
                 SetText(_intelLabel, "INTEL");
                 break;
             case Step.Missions:
-                SetText(_kicker, $"OPERATION  ·  {opName}");
+                SetText(_kicker, $"OPERATION  Â·  {opName}");
                 SetText(_title, string.IsNullOrEmpty(area) ? (string.IsNullOrEmpty(opName) ? "MISSIONS" : opName) : area);
-                SetText(_sub, (string.IsNullOrEmpty(type) ? "" : type + "   ·   ") + "SELECT A MISSION");
+                SetText(_sub, (string.IsNullOrEmpty(type) ? "" : type + "   Â·   ") + "SELECT A MISSION");
                 SetText(_intelLabel, "INTEL");
                 break;
             case Step.Options:
-                SetText(_kicker, $"OPERATION  ·  {opName}");
+                SetText(_kicker, $"OPERATION  Â·  {opName}");
                 SetText(_title, string.IsNullOrEmpty(area) ? "MISSION PLAN" : area);
-                SetText(_sub, (string.IsNullOrEmpty(type) ? "" : type + "   ·   ") + "MISSION PLAN");
+                SetText(_sub, (string.IsNullOrEmpty(type) ? "" : type + "   Â·   ") + "MISSION PLAN");
                 SetText(_intelLabel, "BRIEFING");
                 break;
             default:
-                SetText(_kicker, $"OPERATION  ·  {opName}");
+                SetText(_kicker, $"OPERATION  Â·  {opName}");
                 SetText(_title, string.IsNullOrEmpty(area) ? "DEPLOY" : area);
-                SetText(_sub, (string.IsNullOrEmpty(type) ? "" : type + "   ·   ") + "READY TO DEPLOY");
+                SetText(_sub, (string.IsNullOrEmpty(type) ? "" : type + "   Â·   ") + "READY TO DEPLOY");
                 SetText(_intelLabel, "DEPLOY");
                 break;
         }
@@ -1537,15 +1545,14 @@ public class MissionScreen : MonoBehaviour
                     return $"<b>{Loc(op.OperationName)}</b>\n\nThreat: {Loc(op.OperationThreatLevel)}\nDuration: {Loc(op.OperationDuration)}\nMissions: {missions}\n\n{Loc(op.OperationDescription)}";
                 }
                 case Step.Missions:
-					break;
                 {
                     var pkg = RowObject(_op?.TargetPackages);
                     if (pkg == null)
                         return "";
-//                    var board = pkg.TargetPackage;
-//                    var report = board != null ? Loc(board.SituationReport) : "";
-//                    return $"<b>{PackageName(pkg)}</b>\n\nEnemies: {Loc(pkg.EnemyCount)}\n\n{Loc(pkg.OperationDescription)}" +
-//                           (string.IsNullOrEmpty(report) ? "" : $"\n\n<color=#BBB>{report}</color>");
+                    var board = pkg.GetType().GetProperty("TargetPackage")?.GetValue(pkg) as object; if (board == null) board = pkg.GetType().GetField("TargetPackage")?.GetValue(pkg);
+                    string report = ""; try { var sit = board != null ? (board.GetType().GetProperty("SituationReport")?.GetValue(board) ?? board.GetType().GetField("SituationReport")?.GetValue(board)) : null; report = sit as UnityEngine.Localization.LocalizedString != null ? Loc((UnityEngine.Localization.LocalizedString)sit) : (sit != null ? sit.ToString() : ""); } catch { report = ""; }
+                    return $"<b>{PackageName(pkg)}</b>\n\nEnemies: {Loc(pkg.EnemyCount)}\n\n{Loc(pkg.OperationDescription)}" +
+                           (string.IsNullOrEmpty(report) ? "" : $"\n\n<color=#BBB>{report}</color>");
                 }
                 case Step.Options:
                 {
@@ -1557,9 +1564,9 @@ public class MissionScreen : MonoBehaviour
                     if (_pkg != null)
                     {
                         var desc = Loc(_pkg.OperationDescription);
-//                        var report = _pkg.TargetPackage != null ? Loc(_pkg.TargetPackage.SituationReport) : "";
-//                        if (!string.IsNullOrEmpty(desc) || !string.IsNullOrEmpty(report))
-//                            briefing = "<b>BRIEFING</b>\n" + desc + (string.IsNullOrEmpty(report) ? "" : $"\n<color=#BBB>{report}</color>") + "\n\n";
+                        string report = ""; try { var b = _pkg.GetType().GetProperty("TargetPackage")?.GetValue(_pkg) ?? _pkg.GetType().GetField("TargetPackage")?.GetValue(_pkg); var sit = b != null ? (b.GetType().GetProperty("SituationReport")?.GetValue(b) ?? b.GetType().GetField("SituationReport")?.GetValue(b)) : null; report = sit as UnityEngine.Localization.LocalizedString != null ? Loc((UnityEngine.Localization.LocalizedString)sit) : (sit != null ? sit.ToString() : ""); } catch { report = ""; }
+                        if (!string.IsNullOrEmpty(desc) || !string.IsNullOrEmpty(report))
+                            briefing = "<b>BRIEFING</b>\n" + desc + (string.IsNullOrEmpty(report) ? "" : $"\n<color=#BBB>{report}</color>") + "\n\n";
                     }
                     return where + plan + briefing + "Change a line with the stick (left/right), then DEPLOY.";
                 }
@@ -1571,7 +1578,6 @@ public class MissionScreen : MonoBehaviour
         {
             return "";
         }
-		return null;
     }
 
     // The game object behind the selected row, for lists shown as rows in order (nulls skipped as in Rebuild)
@@ -1591,3 +1597,6 @@ public class MissionScreen : MonoBehaviour
         return null;
     }
 }
+
+
+

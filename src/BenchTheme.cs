@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 #if MELON
@@ -15,7 +15,7 @@ namespace OperatorVR;
 /// Menus.BenchTheme (the user's wish, 2026-11-10): the armoury bench page ('AttachmentBenchCanvas') in the same look as
 /// the VR mission screen. It's the game's own page, so it is restyled, not rebuilt (every button keeps its job):
 /// plain backings go near-black, buttons get the dark card / gold highlight colours, writing goes off-white with
-/// wider letter spacing, and gold corner brackets with an "ARMOURY · WEAPON BENCH" line frame the page. Pictures
+/// wider letter spacing, and gold corner brackets with an "ARMOURY Â· WEAPON BENCH" line frame the page. Pictures
 /// (part icons, the gun's thumbnails) are left alone. Only backing colours change, never their see-through-ness
 /// (WeaponBench.SeeThroughPresets makes one backing faint so the gun shows through). All put back when the page
 /// closes or VR stops. The page's layout is logged once ("[BenchTheme] page:") to fine-tune the look.
@@ -29,7 +29,6 @@ public class BenchTheme : MonoBehaviour
 
     private Canvas _page;
     private float _nextScan;
-    private bool _logged;
     private readonly Dictionary<IntPtr, (Image img, Color colour)> _images = new();
     private readonly Dictionary<IntPtr, (Selectable sel, ColorBlock colours, Color graphic)> _buttons = new();
     private readonly Dictionary<IntPtr, (TMP_Text text, Color colour, float spacing)> _texts = new();
@@ -117,7 +116,6 @@ public class BenchTheme : MonoBehaviour
         Edge = new(0.32f, 0.37f, 0.4f, 1f);
 
     private readonly List<GameObject> _cards = new();
-    private bool _diagLogged, _rowLogged;
     private readonly HashSet<IntPtr> _carded = new();
 
     // A solid card inside each dark backing (as its first child, so it sits behind that backing's contents): the
@@ -172,7 +170,6 @@ public class BenchTheme : MonoBehaviour
     private readonly List<(Mask mask, Image img, Color colour, RectMask2D added)> _magMasks = new();
     private readonly HashSet<IntPtr> _magCarded = new();
     private float _nextMagScan;
-    private bool _magLogged;
 
     private void MagBack()
     {
@@ -469,7 +466,7 @@ public class BenchTheme : MonoBehaviour
     // ---- The empty panel over the slot list ----
     // 2026-11-10, found by LogWhatsDrawn after five wrong guesses: at every bench after the first, the list's window
     // ('Panel/Scroll View/Viewport') held a leftover 'Panel' (black at 82%, no rows in it) drawn on top of the real
-    // list 'Content' — the empty brown box, with the restyle on or off. While VR runs and a bench page is open, any
+    // list 'Content' â€” the empty brown box, with the restyle on or off. While VR runs and a bench page is open, any
     // child of the list's window that holds no slot rows is made invisible (put back when the page closes)
     private readonly List<(Graphic g, Color colour)> _overlays = new();
     private Canvas _overlayPage;
@@ -910,7 +907,7 @@ public class BenchTheme : MonoBehaviour
         var label = labelGo.AddComponent<TextMeshProUGUI>();
         foreach (var t in _page.GetComponentsInChildren<TMP_Text>(true))
             if (t != null && t.font != null) { label.font = t.font; break; }
-        label.text = "ARMOURY  ·  WEAPON BENCH";
+        label.text = "ARMOURY  Â·  WEAPON BENCH";
         label.fontSize = 26f;
         label.characterSpacing = 14f;
         label.color = Gold;
@@ -1018,6 +1015,6 @@ public class BenchTheme : MonoBehaviour
     private static string Short(string s)
     {
         s = (s ?? "").Replace("\n", " ");
-        return s.Length > 30 ? s.Substring(0, 30) + "…" : s;
+        return s.Length > 30 ? s.Substring(0, 30) + "â€¦" : s;
     }
 }

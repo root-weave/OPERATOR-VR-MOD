@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
@@ -7,7 +7,7 @@ namespace OperatorVR;
 
 /// <summary>
 /// Temporary: the laptop stopped offering its prompt (Interact pressed with the aim on it, nothing happened). Logs
-/// what the game's interaction scan (PlayerNetworking.ScanForInteractable, a raycast from its camera) hits for the
+/// what the game's interaction scan (PlayerInteraction.ScanForInteractable, a raycast from its camera) hits for the
 /// local player, whenever that changes.
 /// </summary>
 internal static class InteractScanLog
@@ -23,13 +23,13 @@ internal static class InteractScanLog
     {
         try
         {
-            var target = AccessTools.Method(typeof(PlayerNetworking), nameof(PlayerNetworking.ScanForInteractable));
+            var target = AccessTools.Method(typeof(PlayerInteraction), nameof(PlayerInteraction.ScanForInteractable));
             harmony.Patch(target, prefix: new HarmonyMethod(typeof(InteractScanLog), nameof(BeforeScan)),
                 postfix: new HarmonyMethod(typeof(InteractScanLog), nameof(AfterScan)));
-            Plugin.Logger.LogInfo("[Scan] hooked PlayerNetworking.ScanForInteractable");
-            var nearby = AccessTools.Method(typeof(PlayerNetworking), nameof(PlayerNetworking.ScanForNearbyInteractable));
+            Plugin.Logger.LogInfo("[Scan] hooked PlayerInteraction.ScanForInteractable");
+            var nearby = AccessTools.Method(typeof(PlayerInteraction), nameof(PlayerInteraction.ScanForNearbyInteractable));
             harmony.Patch(nearby, postfix: new HarmonyMethod(typeof(InteractScanLog), nameof(AfterNearbyScan)));
-            Plugin.Logger.LogInfo("[Scan] hooked PlayerNetworking.ScanForNearbyInteractable");
+            Plugin.Logger.LogInfo("[Scan] hooked PlayerInteraction.ScanForNearbyInteractable");
         }
         catch (Exception e)
         {
@@ -41,7 +41,7 @@ internal static class InteractScanLog
     internal static float NearbyAt { get; private set; } = -1f;
     private static bool s_nearbyLast;
 
-    private static void AfterNearbyScan(PlayerNetworking __instance, bool __result)
+    private static void AfterNearbyScan(PlayerInteraction __instance, bool __result)
     {
         if (!OpenXRBootstrap.IsRunning || __instance == null || !__result)
             return;
@@ -65,7 +65,7 @@ internal static class InteractScanLog
 
     // The outdoor laptop: an Interact press there hit nothing within the game's 1.2 m reach (log, 2026-11-01). In VR the
     // head isn't where the game expects to lean over a table, so the reach gets a little longer (Controls.InteractReach)
-    private static void BeforeScan(PlayerNetworking __instance)
+    private static void BeforeScan(PlayerInteraction __instance)
     {
         if (!OpenXRBootstrap.IsRunning || __instance == null)
             return;
@@ -89,17 +89,19 @@ internal static class InteractScanLog
     private static float s_partsAt;
     private static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppArrayBase<Collider> s_parts;
 
-    private static void HideOwnWeapon(PlayerNetworking me)
+    private static void HideOwnWeapon(PlayerInteraction me)
     {
-        if (!Plugin.InteractPastGun.Value || !me.gameObject.name.Contains("MyPlayer") || me.activeWeapon == null)
+        // Unity 6.7: the scan lives on PlayerInteraction, the held weapon on PlayerNetworking
+        var net = me.GetComponentInParent<PlayerNetworking>();
+        if (!Plugin.InteractPastGun.Value || !me.gameObject.name.Contains("MyPlayer") || net == null || net.activeWeapon == null)
             return;
         // The scan runs every frame; look the parts up again only when the held weapon changes, or every 2 s for
         // attachments added on the bench
-        if (s_partsOf != me.activeWeapon.Pointer || Time.unscaledTime >= s_partsAt)
+        if (s_partsOf != net.activeWeapon.Pointer || Time.unscaledTime >= s_partsAt)
         {
-            s_partsOf = me.activeWeapon.Pointer;
+            s_partsOf = net.activeWeapon.Pointer;
             s_partsAt = Time.unscaledTime + 2f;
-            s_parts = me.activeWeapon.GetComponentsInChildren<Collider>(false);
+            s_parts = net.activeWeapon.GetComponentsInChildren<Collider>(false);
         }
         foreach (var c in s_parts)
         {
@@ -160,7 +162,7 @@ internal static class InteractScanLog
                 n++;
                 var to = c.bounds.center - pos;
                 Plugin.Logger.LogInfo($"[Scan]   laptop collider '{c.name}' (layer {LayerMask.LayerToName(c.gameObject.layer)}, trigger {c.isTrigger}, " +
-                                      $"enabled {c.enabled}) {to.magnitude:0.00} m away, {Vector3.Angle(fwd, to):0}° off the aim line, " +
+                                      $"enabled {c.enabled}) {to.magnitude:0.00} m away, {Vector3.Angle(fwd, to):0}Â° off the aim line, " +
                                       $"size {c.bounds.size}, script on '{(laptop != null ? laptop.name : "-")}'");
             }
             if (n == 0)
@@ -175,7 +177,7 @@ internal static class InteractScanLog
                     continue;
                 var to = c.bounds.center - pos;
                 Plugin.Logger.LogInfo($"[Scan]   usable '{LaptopDiagnostics.Path(c.transform)}' ({c.GetIl2CppType().Name}, trigger {c.isTrigger}) " +
-                                      $"{to.magnitude:0.00} m away, {Vector3.Angle(fwd, to):0}° off the aim line, centre {c.bounds.center}, size {c.bounds.size}; " +
+                                      $"{to.magnitude:0.00} m away, {Vector3.Angle(fwd, to):0}Â° off the aim line, centre {c.bounds.center}, size {c.bounds.size}; " +
                                       $"scripts: {Scripts(c.gameObject)}");
             }
             if (n == 0)
@@ -203,7 +205,7 @@ internal static class InteractScanLog
         }
     }
 
-    private static void AfterScan(PlayerNetworking __instance, bool __result)
+    private static void AfterScan(PlayerInteraction __instance, bool __result)
     {
         using var __t = ModTime.Measure("InteractScan hook");
         ShowOwnWeapon();
@@ -229,7 +231,7 @@ internal static class InteractScanLog
                 var cam0 = Camera.main;
                 Plugin.Logger.LogInfo($"[Scan] Interact pressed: {(__result ? "can use" : "nothing usable")}; aim hits " +
                                       $"'{(c != null ? c.name : "-")}' at {h.distance:0.00} m (range {__instance.interactionDetectionRange:0.0} m), " +
-                                      $"game aim pitch {(cam0 != null ? Mathf.DeltaAngle(0f, cam0.transform.eulerAngles.x) : 0f):0}°, " +
+                                      $"game aim pitch {(cam0 != null ? Mathf.DeltaAngle(0f, cam0.transform.eulerAngles.x) : 0f):0}Â°, " +
                                       $"something usable nearby: {Time.unscaledTime - NearbyAt < 0.5f}");
                 // The aim hit nothing usable with the laptop in front (2026-11-01): what the same line hits on any
                 // layer, and where laptops around are compared with it
@@ -254,3 +256,4 @@ internal static class InteractScanLog
         catch { }
     }
 }
+

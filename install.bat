@@ -1,44 +1,28 @@
 @echo off
-echo OPERATOR VR MOD v1.4.0 - Installer
+echo OPERATOR VR MOD v1.5.0 - Installer
 echo.
-set /p GAME=Enter your OPERATOR game path (or press Enter for default):
-if "%GAME%"=="" set GAME=C:\SteamLibrary\steamapps\common\OPERATOR
+set /p GAME=Enter your OPERATOR game path (or press Enter for the default Steam location):
+if "%GAME%"=="" set GAME=%ProgramFiles(x86)%\Steam\steamapps\common\OPERATOR
 
 if not exist "%GAME%\OPERATOR_Data" (
-    echo ERROR: "%GAME%" doesn't look like a valid OPERATOR install.
-    echo Make sure the path points to the folder containing OPERATOR_Data.
-    pause
-    exit /b 1
+  echo That does not look like an OPERATOR install: %GAME%
+  pause
+  exit /b 1
 )
 
-echo.
 echo Installing to: %GAME%
-echo.
-
-if not exist "%GAME%\BepInEx\bootstrap.dll" (
-    echo [1/3] Installing BepInEx...
-    if not exist "%GAME%\BepInEx" mkdir "%GAME%\BepInEx"
-    xcopy /E /I /Y /Q "%~dp0bepinex" "%GAME%\BepInEx" >nul
-    echo   Done.
-) else (
-    echo [1/3] BepInEx already installed. Skipping.
-)
-
-echo [2/3] Copying plugin files...
-if not exist "%GAME%\BepInEx\plugins\OperatorVR" mkdir "%GAME%\BepInEx\plugins\OperatorVR"
-copy /Y /Q "%~dp0plugins\*" "%GAME%\BepInEx\plugins\OperatorVR\" >nul
-echo   Done.
-
-echo [3/3] Copying native plugins...
-if not exist "%GAME%\OPERATOR_Data\Plugins\x86_64" mkdir "%GAME%\OPERATOR_Data\Plugins\x86_64"
-copy /Y /Q "%~dp0plugins_x86_64\*" "%GAME%\OPERATOR_Data\Plugins\x86_64\" >nul
-echo   Done.
+echo [1/4] BepInEx...
+xcopy "%~dp0BepInEx" "%GAME%\BepInEx\" /E /I /Y /Q >nul
+echo [2/4] .NET runtime...
+if exist "%~dp0dotnet" xcopy "%~dp0dotnet" "%GAME%\dotnet\" /E /I /Y /Q >nul
+echo [3/4] Native OpenXR libraries...
+if exist "%~dp0OPERATOR_Data" xcopy "%~dp0OPERATOR_Data" "%GAME%\OPERATOR_Data\" /E /I /Y /Q >nul
+echo [4/4] Doorstop...
+copy /Y "%~dp0winhttp.dll" "%GAME%\" >nul
+copy /Y "%~dp0doorstop_config.ini" "%GAME%\" >nul
+copy /Y "%~dp0.doorstop_version" "%GAME%\" >nul
 
 echo.
-echo ============================================
-echo  Install complete!
-echo  Launch OPERATOR with --vr for VR, or
-echo  normally for flat screen.
-echo ============================================
-echo.
+echo Install complete.
+echo Launch OPERATOR with --vr for VR, or normally for flat screen.
 pause

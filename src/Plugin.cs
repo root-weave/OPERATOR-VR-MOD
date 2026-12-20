@@ -1,3 +1,4 @@
+﻿using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -10,7 +11,7 @@ public class Plugin : BasePlugin
 {
     public const string Guid = "com.operatorvr.mod";
     public const string Name = "OperatorVR";
-    public const string Version = "1.3.0";
+    public const string Version = "1.5.0";
 
     internal static ManualLogSource Logger;
     internal static ConfigEntry<OpenXRNative.RenderMode> StereoRenderMode;
@@ -28,7 +29,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> FreeLeftHand, FrontGripByTrigger;
     internal static ConfigEntry<bool> GunFollowsHand, SteadyGun;
     internal static ConfigEntry<bool> HideLeftArm;
-    internal static ConfigEntry<bool> HideChest;
+    internal static ConfigEntry<bool> HideChest, FullBody, FullBodyIK;
     internal static ConfigEntry<bool> HeadAimPitch;
     internal static ConfigEntry<bool> SteadyEyeHeight, LockEyeWhenAiming, ExactMagCount;
     internal static ConfigEntry<string> RecenterKey;
@@ -98,8 +99,10 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> FixUpsideDown;
     internal static ConfigEntry<float> MenuDistance;
     internal static ConfigEntry<float> MenuWidth, TabScreenScale, BenchPageSize, HazeThinning;
+    internal static ConfigEntry<bool> BenchRigCamera, BenchLegacyRemap;
+    internal static ConfigEntry<string> BenchRotateButton, BenchProjection;
     internal static ConfigEntry<bool> BenchTheme;
-    internal static ConfigEntry<bool> LaptopPanel, MissionScreen, MissionScreenOnWindow, MissionScreenMap;
+    internal static ConfigEntry<bool> LaptopPanel, MissionScreen, MissionScreenOnWindow, MissionScreenMap, MissionScreenNativeLaptop;
     internal static ConfigEntry<bool> MenusOnTop;
     internal static ConfigEntry<float> LaptopPanelDistance, MissionScreenMaxWidth, MaxAimUpDown, HideTorsoPitch;
     internal static ConfigEntry<float> LaptopPanelDegrees;
@@ -156,6 +159,14 @@ public class Plugin : BasePlugin
         HideChest = Config.Bind("Rendering", "HideChest", true,
             "In VR, hide the shirt's chest and back but keep its sleeves (your upper arms): the body is shrunk away just " +
             "for drawing. Turn off if the shoulders look stretched or odd.");
+        FullBody = Config.Bind("Rendering", "FullBody", false,
+            "In VR, show your whole lower body and gear (legs, feet, boots, pants, vest, backpack) instead of hiding " +
+            "everything but the arms and hands. The head stays hidden (the camera is inside it). A few skinned meshes " +
+            "more - no real cost. Off = the arms-only view.");
+        FullBodyIK = Config.Bind("Rendering", "FullBodyIK", false,
+            "In VR, let the body follow waist / feet trackers for full body IK when the OpenXR runtime provides them. " +
+            "Without tracker support it falls back to the game's own body animation (logged once). Works together with " +
+            "Rendering.FullBody.");
         SunGlare = Config.Bind("Rendering", "SunGlare", false,
             "Keep bloom, lens flares and the sun's halo in the sky in VR. Off by default: looking towards the sun was " +
             "dazzling in the headset. The sunlight itself stays.");
@@ -616,9 +627,24 @@ public class Plugin : BasePlugin
         BenchTheme = Config.Bind("Menus", "BenchTheme", true,
             "In VR, restyle the weapon bench page in the mission screen's look (dark cards, gold highlight, gold " +
             "corner brackets). Only colours and letter spacing change; every button works as before.");
-        BenchPageSize = Config.Bind("Menus", "BenchPageSize", 1.3f,
+        BenchPageSize = Config.Bind("Menus", "BenchPageSize", 1.6f,
             "How big the weapon bench page is in VR, compared with other menus (1 = the same). Bigger makes its " +
             "writing easier to read; 0.5 to 2.5.");
+        BenchRigCamera = Config.Bind("Menus", "BenchRigCamera", true,
+            "Point the weapon modding UI's own projection camera at the VR panel camera while you use it (the game's " +
+            "V10 placement rig has a SetCamera API for this). Then its attach bubbles, held mod and hover tests all " +
+            "line up with the panel you see, instead of being computed for the flat screen.");
+        BenchLegacyRemap = Config.Bind("Menus", "BenchLegacyRemap", false,
+            "Old workaround: move the modding UI objects the game parks at flat-screen coordinates onto the VR panel by " +
+            "hand. Kept as a fallback for when Menus.BenchRigCamera isn't enough.");
+        BenchRotateButton = Config.Bind("Menus", "BenchRotateButton", "RightGrip",
+            "At the weapon bench in VR, the weapon only turns on the pointer while this button is held (flat behaviour: " +
+            "it turns only while dragging). RightGrip, LeftGrip, LeftMouse, None (only the right stick turns it).");
+        BenchProjection = Config.Bind("Menus", "BenchProjection", "Eye",
+            "Where the mod screen's cursor and hit tests are projected from in VR. Eye = the panel camera is locked onto " +
+            "the game camera, so the attach bubbles sit on the weapon and the cursor is 1:1 (the panel covers the " +
+            "centre of the view). Panel = the whole canvas mapped onto the panel (readable, but the bubbles are only " +
+            "a flat guide).");
         WeaponBenchOnTop = Config.Bind("Menus", "WeaponBenchOnTop", true,
             "At the armoury bench in VR, draw the weapon modding list on top of everything, so the table can't hide " +
             "the bottom of it.");
@@ -639,6 +665,11 @@ public class Plugin : BasePlugin
             "In VR, a big mission screen stands over each mission laptop as you walk up (operation, mission, plan, " +
             "deploy). Standing only: Interact at the laptop hands the pad to the screen instead of sitting you down " +
             "(stick, Cross, Circle; Circle on the first page hands it back). Off = sit at the laptop as the game does.");
+        MissionScreenNativeLaptop = Config.Bind("Menus", "MissionScreenNativeLaptop", true,
+            "With MissionScreen on: Interact at the laptop itself still opens the game's own laptop session (its " +
+            "DreamOS screen, floated in front of you by Menus.LaptopPanel), so the native laptop UI keeps working; " +
+            "the standing screen stays for the overview and takes the pad at the big window screen. Off = standing " +
+            "only: the laptop never sits you down.");
         MissionScreenMap = Config.Bind("Menus", "MissionScreenMap", true,
             "Show the mission's overhead recon map behind everything on the VR mission screen's Plan and Deploy " +
             "pages (darkened, under a tactical grid). Off = the grid only.");
@@ -655,121 +686,121 @@ public class Plugin : BasePlugin
             "How much of your view (degrees across) the floating laptop screen takes up.");
 
         // MonoBehaviour that runs inside the game so we can inspect XR/HDRP state once Unity is up
-        AddComponent<VRDiagnostics>();
+        TryAdd(typeof(VRDiagnostics));
 
         // Manual OpenXR start/stop (F4 / F9)
         OpenXRNative.RegisterResolver();
-        AddComponent<OpenXRBootstrap>();
+        TryAdd(typeof(OpenXRBootstrap));
 
         // Head looks around in the world; the game still drives body movement
-        AddComponent<HeadTracking>();
+        TryAdd(typeof(HeadTracking));
 
         // Logs menus/canvases whenever they change (diagnostics only: it searched every canvas twice a second)
         if (Diagnostics.Value)
-            AddComponent<UiDiagnostics>();
+            TryAdd(typeof(UiDiagnostics));
 
         // Overlay menus -> floating panels while VR runs
-        AddComponent<VRMenus>();
+        TryAdd(typeof(VRMenus));
 
         // Depth of field / motion blur off while in VR
-        AddComponent<VREffects>();
+        TryAdd(typeof(VREffects));
 
         // Mouse drives the floating menu / laptop screen with a visible dot
-        AddComponent<VRPointer>();
+        TryAdd(typeof(VRPointer));
 
         // Right-controller IRLaserLight for the same menus/screens; trigger clicks
-        AddComponent<VRControllers>();
+        TryAdd(typeof(VRControllers));
 
         // Laptop screen floats in front of you, bigger, while you sit at it
-        AddComponent<LaptopPanel>();
+        TryAdd(typeof(LaptopPanel));
 
         // The aim can't bend the character so far that the view is inside its body
-        AddComponent<PitchLimit>();
+        TryAdd(typeof(PitchLimit));
 
         // Our own mission screen at the laptop, driving the laptop's own state
-        AddComponent<OperatorVR.MissionScreen>();
+        TryAdd(typeof(OperatorVR.MissionScreen));
 
         // The customisation page shows the flat character view behind its panels
-        AddComponent<CustomisationScreen>();
+        TryAdd(typeof(CustomisationScreen));
 
         // The armoury bench's modding list drawn over the table
-        AddComponent<WeaponBench>();
+        TryAdd(typeof(WeaponBench));
 
         // With a gamepad, a dot where you look (green when there's something to use)
-        AddComponent<GazeDot>();
+        TryAdd(typeof(GazeDot));
 
         // Menus, pointer and IRLaserLight drawn over the player's own arms and gun
-        AddComponent<MenusOnTop>();
+        TryAdd(typeof(MenusOnTop));
 
         // Only the arms, hands and weapon of your own body are shown
-        AddComponent<BodyHider>();
+        TryAdd(typeof(BodyHider));
 
         // The left hand follows the left controller off the gun and grips it again when brought back
-        AddComponent<LeftHand>();
+        TryAdd(typeof(LeftHand));
 
         // The gun goes where the right controller is
-        AddComponent<RightHand>();
+        TryAdd(typeof(RightHand));
 
         // The gun, with the hands on it, a little to the right (or wherever Controls.GunShift* says)
-        AddComponent<GunShift>();
+        TryAdd(typeof(GunShift));
 
         // Touch sticks and buttons press the game's bound keys (TouchGamepad, a virtual gamepad, is ignored by the
         // game, so it's only added with diagnostics on)
         if (Diagnostics.Value)
-            AddComponent<TouchGamepad>();
-        AddComponent<TouchKeys>();
+            TryAdd(typeof(TouchGamepad));
+        TryAdd(typeof(TouchKeys));
 
         // Controller vibration: each shot, and short buzzes as feedback
-        AddComponent<Haptics>();
+        TryAdd(typeof(Haptics));
 
         // Touch controllers <-> PS5 pad while playing: both thumbsticks held 2 s, or F8
-        AddComponent<ControlSwitch>();
+        TryAdd(typeof(ControlSwitch));
 
         // With a gamepad, the game's up/down aim follows the head
-        AddComponent<HeadAim>();
+        TryAdd(typeof(HeadAim));
 
         // Gamepad helpers: a key for the emergency reload (R twice)
-        AddComponent<PadMacros>();
+        TryAdd(typeof(PadMacros));
 
         // With a gamepad, the shoot house's target switch by aiming level or down while holding Interact
-        AddComponent<PadRange>();
-        AddComponent<OperatorVR.RunSpeed>();
+        TryAdd(typeof(PadRange));
+        TryAdd(typeof(OperatorVR.RunSpeed));
 
         // Magnified scopes and magnifiers kept sharp in VR
-        AddComponent<ScopeSharp>();
-        AddComponent<MagnifierLive>();
-        AddComponent<AutoHoldBreath>();
-        AddComponent<OperatorVR.ScopeGuard>();
-        AddComponent<MagLabel>();
-        AddComponent<GrenadeLabel>();
-        AddComponent<AimLean>();
-        AddComponent<VoiceMic>();
-        AddComponent<StatusHud>();
-        AddComponent<ColourBoost>();
-        AddComponent<NightVision>();
+        TryAdd(typeof(ScopeSharp));
+        TryAdd(typeof(MagnifierLive));
+        TryAdd(typeof(AutoHoldBreath));
+        TryAdd(typeof(OperatorVR.ScopeGuard));
+        TryAdd(typeof(MagLabel));
+        TryAdd(typeof(GrenadeLabel));
+        TryAdd(typeof(AimLean));
+        TryAdd(typeof(VoiceMic));
+        TryAdd(typeof(StatusHud));
+        TryAdd(typeof(ColourBoost));
+        TryAdd(typeof(NightVision));
 
         // Temporary: logs what laptop clicks hit
         if (Diagnostics.Value)
-            AddComponent<LaptopDiagnostics>();
+            TryAdd(typeof(LaptopDiagnostics));
 
         // Other cameras rendering into textures broke the right eye in levels
-        AddComponent<ExtraCameras>();
+        TryAdd(typeof(ExtraCameras));
 
         // Unity can't draw Terrain in multi-pass XR, which lost the right eye in levels; hide it (F6 cycles modes)
-        AddComponent<VRTerrain>();
+        TryAdd(typeof(VRTerrain));
 
         // Tree/grass renderer's occlusion culling uses the other eye's depth in VR; F6 toggles its crossfade
-        AddComponent<VRFoliage>();
+        TryAdd(typeof(VRFoliage));
 
         // Temporary: saves each eye's rendered images to PNG (F3, and 20 s into each scene)
-        AddComponent<EyeCapture>();
+        TryAdd(typeof(EyeCapture));
 
         // Rendering.GpuAudit: measures what each graphics feature costs the GPU, once per game
-        AddComponent<OperatorVR.GpuAudit>();
-        AddComponent<OperatorVR.GpuSpikeWatch>();
-        AddComponent<OperatorVR.BenchTheme>();
-        AddComponent<OperatorVR.LookPreview>();
-        AddComponent<OperatorVR.ManualReload>();
+        TryAdd(typeof(OperatorVR.GpuAudit));
+        TryAdd(typeof(OperatorVR.GpuSpikeWatch));
+        TryAdd(typeof(OperatorVR.BenchTheme));
+        TryAdd(typeof(OperatorVR.LookPreview));
+        TryAdd(typeof(OperatorVR.ManualReload));
         var harmony = new HarmonyLib.Harmony(Guid);
         LaptopClickLog.Apply(harmony);
 
@@ -802,4 +833,28 @@ public class Plugin : BasePlugin
         VRPointer.ApplyPointerOverPatch(harmony);
 
     }
+
+    /// <summary>
+    /// Adds one MonoBehaviour but keeps going if it fails: ClassInjector registers a type's whole method table at
+    /// once, and one unregistered signature type (e.g. a Canvas parameter before UnityEngine.Canvas exists natively)
+    /// throws and used to abort the rest of Load() silently - every component and Harmony patch after it was lost.
+    /// </summary>
+    private static void TryAdd(Type type)
+    {
+        try
+        {
+            BepInEx.Unity.IL2CPP.IL2CPPChainloader.AddUnityComponent(type);
+        }
+        catch (Exception e)
+        {
+            Logger.LogError($"AddComponent {type.Name} failed (the rest still loads): {e}");
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+                System.Reflection.BindingFlags.DeclaredOnly;
+            foreach (var m in type.GetMethods(all))
+                Logger.LogError($"  {type.Name}.{m} hidden={m.GetCustomAttributes(typeof(Il2CppInterop.Runtime.Attributes.HideFromIl2CppAttribute), true).Length > 0}");
+        }
+    }
 }
+
+

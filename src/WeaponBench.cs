@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using UnityEngine;
@@ -223,7 +223,7 @@ public class WeaponBench : MonoBehaviour
         }
         if (best > dist)
             return;
-        // Facing it (within ~60° left/right), not walking past with it behind you
+        // Facing it (within ~60Â° left/right), not walking past with it behind you
         var fwd = cam.transform.forward;
         fwd.y = 0f;
         var dir = near.transform.position - eye;
@@ -402,6 +402,9 @@ public class WeaponBench : MonoBehaviour
                 if (_turner == null)
                     return;
             }
+            // Flat turns the weapon only while dragging; in VR the pointer moves the mouse all the time, so
+            // it may only turn while the chosen button is held (Menus.BenchRotateButton)
+            try { _turner.canDrag = RotateHeld(); } catch { }
             if (Time.unscaledTime >= _nextRenderers)
             {
                 _nextRenderers = Time.unscaledTime + 1f;
@@ -468,7 +471,7 @@ public class WeaponBench : MonoBehaviour
                 {
                     _tipper.position += shift;
                     if (Mathf.Abs(Mathf.DeltaAngle(yaw, _lastYaw)) > 0.01f && _spinLogs++ < 3)
-                        Plugin.Logger.LogInfo($"[Bench] Weapon turned to {yaw:0}°: moved {shift.magnitude * 100f:0.0} cm to keep its middle in place");
+                        Plugin.Logger.LogInfo($"[Bench] Weapon turned to {yaw:0}Â°: moved {shift.magnitude * 100f:0.0} cm to keep its middle in place");
                 }
             }
             _lastYaw = yaw;
@@ -502,6 +505,13 @@ public class WeaponBench : MonoBehaviour
         foreach (var c in VRMenus.FloatingCanvases())
             if (c != null && c.isActiveAndEnabled && c.name.StartsWith("AttachmentBenchCanvas") && VRMenus.IsCurrentBenchPage(c))
                 return c.gameObject;
+        // Fallback: mod placement UI can be active without the bench page canvas being tracked/floating.
+        foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppType.Of<Canvas>(), FindObjectsSortMode.None))
+        {
+            var c = o.TryCast<Canvas>();
+            if (c != null && c.isActiveAndEnabled && c.name.Contains("ModPlacement"))
+                return c.gameObject;
+        }
         return null;
     }
 
@@ -557,6 +567,9 @@ public class WeaponBench : MonoBehaviour
     // away when it came back to the bench (2026-11-03). Put back when the page closes
     private void PutTurnerBack()
     {
+        // Never leave the rotation lock behind: flat mode turns the weapon by dragging
+        if (_turner != null)
+            try { _turner.canDrag = true; } catch { }
         if (_tipper != null)
             try
             {
@@ -589,7 +602,7 @@ public class WeaponBench : MonoBehaviour
         _tipScaleHome = _tipper.localScale;
         _tipValueHome = _turner._zRotation;
         _forceTipRot = true;
-        // The tip as the game left it is normally level (0°). On the 2026-11-10 21:16 visit it was -85° (tipped
+        // The tip as the game left it is normally level (0Â°). On the 2026-11-10 21:16 visit it was -85Â° (tipped
         // nearly on end by an earlier drag), and holding it there showed the MP7 end-on as a thin stick. Level is
         // what's wanted: the level pose from an earlier visit if known, else just the value 0 and the game turns it
         var key = _turner.name;
@@ -597,7 +610,7 @@ public class WeaponBench : MonoBehaviour
             s_levelTip[key] = _tipHome;
         else
         {
-            Plugin.Logger.LogInfo($"[Bench] The weapon was left tipped at {_tipValueHome:0}°: set level again");
+            Plugin.Logger.LogInfo($"[Bench] The weapon was left tipped at {_tipValueHome:0}Â°: set level again");
             _tipValueHome = 0f;
             if (s_levelTip.TryGetValue(key, out var level))
                 _tipHome = level;
@@ -606,7 +619,7 @@ public class WeaponBench : MonoBehaviour
         }
         var size = Mathf.Clamp(Plugin.BenchGunSize.Value, 0.2f, 1f);
         _tipper.localScale = _tipScaleHome * size;
-        Plugin.Logger.LogInfo($"[Bench] Weapon only turns round now (tip held at {_tipValueHome:0}°), shown at {size * 100f:0}% size (Menus.BenchGunSize)");
+        Plugin.Logger.LogInfo($"[Bench] Weapon only turns round now (tip held at {_tipValueHome:0}Â°), shown at {size * 100f:0}% size (Menus.BenchGunSize)");
         return true;
     }
 
@@ -1114,7 +1127,6 @@ public class WeaponBench : MonoBehaviour
     // rest of AttachmentBench.Update never ran, so the bench never opened its page and couldn't be left: the player
     // sat crouched at the table until the game was quit. A game bug, likely on a flat screen too. If those parts are
     // missing, the centring is skipped (the gun just isn't centred) and the bench carries on.
-    private static bool s_centreSkipLogged;
 
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     internal static void Apply(HarmonyLib.Harmony harmony)
@@ -1200,20 +1212,26 @@ public class WeaponBench : MonoBehaviour
     {
         try
         {
-			return true;
-//            var mods = __instance != null ? __instance.Weapon : null;
-//            var gun = mods != null ? mods.Weapon : null;
-//            var ok = gun != null && gun.weaponAnimation != null && gun.weaponAnimation.centerPoint != null &&
-//                     gun.gunFunction != null;
-//            if (ok)
-//                return true;
-//            if (!s_centreSkipLogged)
-//           {
-//                s_centreSkipLogged = true;
-//                Plugin.Logger.LogInfo($"[Bench] '{(gun != null ? gun.name : mods != null ? mods.name : "?")}' has no centre point: " +
-//                                     "skipping the bench's centring (the game's own code would fail every frame and lock the bench)");
-//           }
-//            return false;
+                        var mods = __instance != null ? __instance.Weapon : null;
+            Weapon gun = null;
+            try
+            {
+                var wt = mods != null ? mods.GetType() : null;
+                if (wt != null)
+                {
+                    gun = wt.GetProperty("Weapon")?.GetValue(mods) as Weapon;
+                    if (gun == null) gun = wt.GetField("Weapon")?.GetValue(mods) as Weapon;
+                }
+            }
+            catch { gun = null; }
+            var ok = gun != null && gun.weaponAnimation != null && gun.weaponAnimation.centerPoint != null &&
+                     gun.gunFunction != null;
+            if (ok)
+                return true;
+            // Known crash case (e.g. grenade launcher / incomplete gun setup): skip centering only when unsafe.
+            if (Plugin.Diagnostics.Value)
+                Plugin.Logger.LogInfo($"[Bench] '{(gun != null ? gun.name : mods != null ? mods.name : "?")}' missing centerPoint/gunFunction; skipping CenterWeaponPosition this frame");
+            return false;
         }
         catch
         {
@@ -1272,8 +1290,7 @@ public class WeaponBench : MonoBehaviour
 
     private void ReleaseAll()
     {
-        PutWeaponBack();
-        RestorePresets();
+        PutWeaponBack();        RestorePresets();
         foreach (var (drag, max) in _benchCams.Values)
             try { if (drag != null) drag.MaxCameraOffset = max; } catch { }
         _benchCams.Clear();
@@ -1283,4 +1300,23 @@ public class WeaponBench : MonoBehaviour
             try { if (go != null) MenusOnTop.Release(go); } catch { }
         _onTop.Clear();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    // Whether the button that lets the pointer turn the weapon is held (Menus.BenchRotateButton)
+    private static bool RotateHeld()
+    {
+        var mode = Plugin.BenchRotateButton.Value;
+        if (string.Equals(mode, "None", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (string.Equals(mode, "LeftMouse", StringComparison.OrdinalIgnoreCase))
+            return (GetAsyncKeyState(0x01) & 0x8000) != 0;
+        var node = string.Equals(mode, "LeftGrip", StringComparison.OrdinalIgnoreCase)
+            ? UnityEngine.XR.XRNode.LeftHand
+            : UnityEngine.XR.XRNode.RightHand;
+        var d = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+        return d.isValid && XRFeature.Float(d.deviceId, "Grip", out var v) && v > 0.5f;
+    }
 }
+

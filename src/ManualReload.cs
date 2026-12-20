@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using UnityEngine;
@@ -39,7 +39,7 @@ public class ManualReload : MonoBehaviour
     // controller's own movement relative to the gun (1:1, LeftHand.HandOnGunAt), not by the drawn hand, which is
     // calmed and may sit a few cm off: the drawn hand is brought to the magazine instead (LeftHand.RailOn).
     private const float CaptureDistance = 0.20f;
-    private bool _onRail, _everRail, _railArmed, _railGlide, _blockedBuzz, _haveRail;
+    private bool _onRail, _railGlide, _blockedBuzz, _haveRail;
     private float _railS, _travel = 0.09f, _railEnterAt, _leftRailAt = -10f, _axialVel, _magLen = 0.2f;
     private Vector3 _railPrevRel, _railEntryRel, _axisRel = Vector3.up, _prevRel, _railFromPos, _freeMid;
     private Quaternion _seatRotRel = Quaternion.identity, _railFromRot = Quaternion.identity;
@@ -117,7 +117,7 @@ public class ManualReload : MonoBehaviour
     // belt pushed in then does the game's emergency reload (R twice: the game drops the old magazine and its rounds),
     // and the hidden magazine stays hidden so there aren't two on the floor. Push the same one back instead and it's
     // simply back in. Chamber a round yourself afterwards if the chamber is empty (double-tap X).
-    private bool _holdingOld, _oldLeftWell;
+    private bool _holdingOld;
     private IntPtr _magOutFor, _hiddenFor;
     private float _emergencyAt = -10f;
     private float _pulledAt = -10f;
@@ -198,8 +198,8 @@ public class ManualReload : MonoBehaviour
             // the waist ... make the arm smaller?"): placed from your real head the belt hung about a metre below your
             // eyes, lower than the character's arm reaches, so the drawn hand stopped in the air above it. Now it hangs
             // at the character's own left hip, measured from the drawn left shoulder: 42 cm down, 22 cm forward,
-            // 5 cm in — about 48 cm away, inside the arm's reach
-            // (16:52: "the magazines were to the left of me, you could hardly grab them" — moved 7 cm towards your middle
+            // 5 cm in â€” about 48 cm away, inside the arm's reach
+            // (16:52: "the magazines were to the left of me, you could hardly grab them" â€” moved 7 cm towards your middle
             // and 3 cm further forward)
             if (LeftHand.ShoulderFrame >= Time.frameCount - 3)
                 belt = LeftHand.ShoulderAt + yaw * new Vector3(0.12f, -0.42f, 0.25f);
@@ -289,8 +289,8 @@ public class ManualReload : MonoBehaviour
             }
             // Where the gun's magazine sits, kept where it was while that magazine is out of the gun (16:35 footage, the
             // user: "as it's pushed up, on the left-hand side of the rifle you see another magazine"): the hidden magazine
-            // the game keeps hold of while yours is out gets moved about by its animation, and the well — worked out from
-            // it — went with it, so the magazine slid in beside the rifle, not into it
+            // the game keeps hold of while yours is out gets moved about by its animation, and the well â€” worked out from
+            // it â€” went with it, so the magazine slid in beside the rifle, not into it
             var wf = WellFrame(mag, !MagOut && !_seating && !gameReloading);
             _railFrame = wf;
             GunId = weapon.Pointer;
@@ -403,7 +403,7 @@ public class ManualReload : MonoBehaviour
             var pullDown = 0f;
             // Just pushed a magazine in: no new pull until the grip has been let go (15:28 play: after every push
             // back in, the grip was still held, and moving the hand away pulled the magazine straight out again;
-            // letting go then slid it back — "still problems with the reloading")
+            // letting go then slid it back â€” "still problems with the reloading")
             if (!_gripDown)
                 _needGripRelease = false;
             if (!_gripDown || _needGripRelease || _holding || _holdingOld || MagOut || !_haveRail || _seating || gameReloading)
@@ -516,7 +516,6 @@ public class ManualReload : MonoBehaviour
                 if (_beltTaken < 0 || _beltTaken >= allShown)
                     _beltTaken = allShown - 1;
                 _onRail = false;
-                _everRail = false;
                 _mustClear = false;
                 _blockedBuzz = false;
                 Haptics.Pulse(XRNode.LeftHand, 0.4f, 0.06f);
@@ -655,7 +654,7 @@ public class ManualReload : MonoBehaviour
                 // about near the gun it stays in the hand (that was "seconds later it goes back in"); moved UP towards
                 // the well (10 cm/s or more) within 15 cm of it, half a second after it came out, it goes on and in
                 // (15:19 play, the MP7: moving the hand away to look at it, with a little upward in the move, put it back
-                // twice — "it automatically kept putting it back into the magwell when I wanted to move out the way".
+                // twice â€” "it automatically kept putting it back into the magwell when I wanted to move out the way".
                 // Now it must also be lined up UNDER the well: its top within 6 cm of the line the magazine goes in on,
                 // and below the mouth, and pushed up a bit faster)
                 if (oldMag)
@@ -663,9 +662,9 @@ public class ManualReload : MonoBehaviour
                     var dTip = tip - mouthTip;
                     var alongWell = Vector3.Dot(dTip, axisW);
                     var sideways = (dTip - axisW * alongWell).magnitude;
-                    // (16:15: "trouble getting the magazine back into the well" — held 5-15 cm under it for many
+                    // (16:15: "trouble getting the magazine back into the well" â€” held 5-15 cm under it for many
                     // seconds; 6 cm sideways and 15 cm/s were too strict. Now 8 cm and 8 cm/s)
-                    // (17:30, the MP7 — its magazine goes up into the pistol grip: held 13-18 cm under it for ~7 s
+                    // (17:30, the MP7 â€” its magazine goes up into the pistol grip: held 13-18 cm under it for ~7 s
                     // before it went on. Now 10 cm sideways, -20..+6 cm along, and 6 cm/s up)
                     atWell = _tipGap < 0.15f && sideways < 0.10f && alongWell > -0.20f && alongWell < 0.06f &&
                              _axialVel > 0.06f && Time.unscaledTime > _leftRailAt + 0.5f;
@@ -717,7 +716,6 @@ public class ManualReload : MonoBehaviour
     private void EnterRail(float s, Vector3 rel, bool glide)
     {
         _onRail = true;
-        _everRail = true;
         _railS = s;
         _railStart = s;
         _railPull = false;
@@ -907,7 +905,7 @@ public class ManualReload : MonoBehaviour
         _seatFromRot = _held.transform.rotation;
         // Home is where the game's magazine sits right now, kept relative to what it hangs from on the gun (the
         // game's reload is about to take the magazine itself away)
-        // (Kept relative to the gun itself, not what the magazine hangs from: 16:05 footage, the pistol — the game's
+        // (Kept relative to the gun itself, not what the magazine hangs from: 16:05 footage, the pistol â€” the game's
         // reload animation moves the magazine's holder, and our magazine went with it, off to the right of the pistol)
         _seatFrame = weapon.transform;
         _seatToLocal = _seatFrame.InverseTransformPoint(_railFrame != null ? _railFrame.TransformPoint(_wellLocal) : mag.transform.TransformPoint(_wellLocal));
@@ -988,7 +986,6 @@ public class ManualReload : MonoBehaviour
         _holdingOld = true;
         _oldAmmo = mag.ammoAmount;
         _oldMax = mag.ammoAmountMax;
-        _oldLeftWell = false;
         _pulledAt = Time.unscaledTime;
         _showPartsAt = -1f;
         Haptics.Pulse(XRNode.LeftHand, 0.7f, 0.08f);
@@ -1009,7 +1006,7 @@ public class ManualReload : MonoBehaviour
             drop.transform.SetParent(null, true);
             drop.SetActive(true);
             // It falls by our own hand to the floor found under it and lies there (15:19 play: with the game's physics
-            // the dropped magazines fell straight through the floor — the log measured one 1,964 m below the hand —
+            // the dropped magazines fell straight through the floor â€” the log measured one 1,964 m below the hand â€”
             // so there was nothing to pick up)
             _falling.Add((drop, Vector3.ClampMagnitude(_handVel, 3f), FloorUnder(drop.transform.position)));
             // Dropped with X: not seen falling from the gun (16:52, the user: the pistol's magazine "drops to the right
@@ -1111,7 +1108,7 @@ public class ManualReload : MonoBehaviour
             t.rotation = Quaternion.FromToRotation(longW, flat.normalized) * t.rotation;
             if (LowestY(go, out low))
                 t.position += Vector3.up * (floor - low + 0.002f);
-            // Unseen on its way down (an X drop) — shown now it's lying there
+            // Unseen on its way down (an X drop) â€” shown now it's lying there
             foreach (var r in go.GetComponentsInChildren<Renderer>(false))
                 if (r != null)
                     r.forceRenderingOff = false;
@@ -1519,7 +1516,7 @@ public class ManualReload : MonoBehaviour
         PullOut(weapon, mag);
         // Straight out of the bottom of the well and down (15:45 footage: dropped "down" in the weapon object's own
         // axes, which on the Glock point sideways, the magazine shot off to the right of the pistol)
-        // (16:15: "out of the well" still went sideways on the Glock — 51 cm to the side. Now simply straight down)
+        // (16:15: "out of the well" still went sideways on the Glock â€” 51 cm to the side. Now simply straight down)
         _handVel = Vector3.down * 0.8f;
         _dropUnseen = true;
         try { DropOld(); }
@@ -1737,7 +1734,7 @@ public class ManualReload : MonoBehaviour
 
     // Puts the held magazine at pos (its pivot, or with middle = true its middle there)
     // follow: while the magazine is in or on the gun's well it hangs from the gun itself, so it moves with the gun as
-    // it's DRAWN (16:52 footage: going in, the magazine stood beside the rifle on the left — it was placed where the
+    // it's DRAWN (16:52 footage: going in, the magazine stood beside the rifle on the left â€” it was placed where the
     // game holds the gun, and the mod moves the drawn gun from there afterwards). In the hand: back under our own root
     private void SetHeld(Vector3 pos, Quaternion rot, bool middle = false, Transform follow = null)
     {

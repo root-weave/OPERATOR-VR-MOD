@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace OperatorVR;
@@ -536,8 +536,10 @@ public class PadMacros : MonoBehaviour
         var f = _zoomMe.activeWeapon.GetComponentInChildren<FlipSightBehavior>(false);
         if (f == null || f.TargetIndex == f.StowedIndex)
             return;
-//        var magAds = f.ADSToDisableWhenSightDown;
-//        if (magAds == null || (magAds.gameObject.activeInHierarchy && magAds._enabled))
+                var ft = f.GetType();
+        var magAds = ft.GetProperty("ADSToDisableWhenSightDown")?.GetValue(f) as Behaviour;
+        if (magAds == null) magAds = ft.GetField("ADSToDisableWhenSightDown")?.GetValue(f) as Behaviour;
+        if (magAds == null || (magAds.gameObject.activeInHierarchy && magAds.enabled))
             return;
         if (_magTries++ >= 3)
             return;
@@ -545,13 +547,23 @@ public class PadMacros : MonoBehaviour
         s_inFlip = true;
         try
         {
-//            var mods = f.ActualSightModParent != null ? f.ActualSightModParent.GetComponentsInChildren<WeaponMod>(true) : null;
-//            if (mods != null)
-//                foreach (var m in mods)
-//                    if (m != null && m.mainADS != null)
-//                        m.mainADS.gameObject.SetActive(false);
-//            magAds.gameObject.SetActive(false);
-//            magAds.gameObject.SetActive(true);   // ADS.OnEnable: the game picks this sight
+            var sightParent = ft.GetProperty("ActualSightModParent")?.GetValue(f) as Transform;
+            if (sightParent == null) sightParent = ft.GetField("ActualSightModParent")?.GetValue(f) as Transform;
+            if (sightParent != null)
+            {
+                foreach (var b in sightParent.GetComponentsInChildren<Behaviour>(true))
+                {
+                    if (b == null) continue;
+                    var bt = b.GetType();
+                    if (bt.Name != "WeaponMod") continue;
+                    var mainAds = bt.GetProperty("mainADS")?.GetValue(b) as Component;
+                    if (mainAds == null) mainAds = bt.GetField("mainADS")?.GetValue(b) as Component;
+                    var go = mainAds != null ? mainAds.gameObject : null;
+                    if (go != null) go.SetActive(false);
+                }
+            }
+            magAds.gameObject.SetActive(false);
+            magAds.gameObject.SetActive(true);   // ADS.OnEnable: the game picks this sight
         }
         finally { s_inFlip = false; }
     }
@@ -820,3 +832,4 @@ public class PadMacros : MonoBehaviour
         return name.Length == 1 && char.IsLetterOrDigit(name[0]) ? name[0] : 0;
     }
 }
+
