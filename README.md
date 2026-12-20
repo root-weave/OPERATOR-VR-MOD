@@ -11,10 +11,10 @@ Install:
   3. Launch OPERATOR with --vr (VR) or normally (flat)
 
 Features :
- 1. You can use KBM mode for daytime missions, U
+ 1. You can use KBM mode for daytime missions (VR and PS5 controllers should still work but not tested much)
  2. Use the missions laptop for daytime missions 
  3. Heal yourself mid-raid with drag and drop 
- 4. weapon modding is jank still but technically can work (same with loadout but even more untested)
+ 4. weapon modding is jank (loadouts untested)
 
 Usage :
 
