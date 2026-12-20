@@ -1,7 +1,7 @@
 OPERATOR VR MOD v1.5.0
 ======================
 
-Example gameplay : https://www.twitch.tv/videos/2962777236
+Example gameplay (from mod v1.4.0) : https://www.twitch.tv/videos/2962777236
 
 Install:
   1. Unzip this folder anywhere
@@ -10,13 +10,18 @@ Install:
      Or double-click install.bat and give it your OPERATOR path
   3. Launch OPERATOR with --vr (VR) or normally (flat)
 
-Usage (Note Janky) :
-  Let the game load to the main menu
-  Press F9 at the main menu.
-  Make any changes you want in FLAT mode,
-  including loading into the armory and modifying guns or STARTING YOUR MISSION.
-  Once at your desired level/mission/mode then press F4 to start VR.
-  Press F9 to stop VR when you need to Restart Operation
+Features :
+ 1. You can use KBM mode for daytime missions, U
+ 2. Use the missions laptop for daytime missions 
+ 3. Heal yourself mid-raid with drag and drop 
+ 4. weapon modding is jank still but technically can work (same with loadout but even more untested)
+
+Usage :
+
+  Not recommended to play online
+  Game automatically injects VR when you start after 30 seconds
+  Press F9 stop VR
+  Press F4 to start VR manually
 
 Building from source:
   .\build.ps1                 (finds OPERATOR through Steam automatically)
@@ -87,5 +92,3 @@ Changelog (v1.4.0):
     custom HDRP passes (NvgLensStencilCustomPass, IR OBJECTS) that don't
     support stereo rendering. Fix requires a custom stereo-aware IR
     render pass fed to the lens shader. See NightVision.cs for context.
-
-Info : Hey guys, I just finished getting this working and decided to release this for anyone interested.. it's best right to play daytime missions, with already customized loadouts. NVG is badly working and the VR controls are mostly untested and unused still, but this is mostly a POC to support the VR rendering pipeline for V10 which changed the game engine to Unity 6.6 and rendering to HDRP
