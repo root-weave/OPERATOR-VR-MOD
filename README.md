@@ -1,6 +1,8 @@
 OPERATOR VR MOD v1.5.0
 ======================
 
+This is an OpenXR-based VR Mod for OPERATOR based on the work by @imhotg (updated and working for OPERATOR's V10 Unity 6.7 Engine Update 12/19/26)
+
 Example gameplay (from mod v1.4.0) : https://www.twitch.tv/videos/2962777236
 
 Install:
