@@ -52,21 +52,20 @@ Every mutation of game state is registered in a `Restore` scope and returns the
 Violations log as `[UI] INVARIANT I<n> broken by '<object>': <detail>`.
 
 ## Known issue map
-
-| Issue | Rule broken | State |
-|---|---|---|
-| Bench bubbles clumped | position owner (trusted the game's clustered VR projection) | fixed: own position at the rail |
-| Box / cogwheel sizing, click misses | owner + I3 | in progress |
-| Cursor misalignment, WASD drift | I4 | in progress |
-| NVG tubes / ECOTI offset, aim dragging the device | S3D device: rigid to head, held every frame | mount done, ECOTI open |
-| NVG variants cycling | singular identity | suppression re-asserted |
-| NVG reticles missing | layer takeover (layer 16 not in the camera mask) | fixed |
-| IR laser / reticles missing | draw-order takeover (pass layer masks) | mask widened, stencil toggle available |
-| Magnifier active when flipped down | owner (always-live bypassed the flip check) | fixed |
-| ATAK | - | S3D, game-owned: works natively out of the box - the mod only reads it, never manages its canvases or housing (principle 20/21) |
-| stopVR grey world / flat loadout black | I5 | instrumented, open |
-| Infil screen not shown | owner | floating as a panel |
-| ESC menu size | SVR angular-size rule | boosted |
+| Issue | Rule broken | State | Principle |
+|---|---|---|---|
+| Bench bubbles clumped | position owner (trusted the game's clustered VR projection) | fixed: own position at the rail | 15 |
+| Box / cogwheel sizing, click misses | owner + I3 | in progress | 15 |
+| Cursor misalignment, WASD drift | I4 | in progress | 1,15 |
+| NVG tubes / ECOTI offset, aim dragging the device | S3D device: rigid to head, held every frame | mount done, ECOTI open | 20,24 |
+| NVG variants cycling | singular identity | suppression re-asserted | 5,15 |
+| NVG reticles missing | layer takeover (layer 16 not in the camera mask) | fixed | 20 |
+| IR laser / reticles missing | draw-order takeover (pass layer masks) | mask widened, stencil toggle available | 20,24 |
+| Magnifier active when flipped down | owner (always-live bypassed the flip check) | fixed | 24 |
+| ATAK | - | S3D, game-owned: works natively out of the box - the mod only reads it, never manages its canvases or housing (principle 20/21) | 20,21 |
+| stopVR grey world / flat loadout black | I5 | instrumented, open | 15 |
+| Infil screen not shown | owner | floating as a panel | 15 |
+| ESC menu size | SVR angular-size rule | boosted | 17 |
 
 ## Labelled hypotheses (not facts)
 
@@ -82,3 +81,8 @@ Violations log as `[UI] INVARIANT I<n> broken by '<object>': <detail>`.
 3. Verify with the same log or capture that found the problem.
 4. Update the row if reality differs - this document is the memory.
 
+## Process (per principle)
+
+Each change is classified by the principles that govern it. When a change conflicts
+with a principle, the change is wrong. Principles are reviewed before every
+significant change, and the principle numbers are recorded in the journal entry.

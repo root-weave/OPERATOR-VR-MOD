@@ -26,7 +26,8 @@ public class ControlSwitch : MonoBehaviour
     private const float HoldSeconds = 2f;
     private static readonly string[] WakeButtons = { "A", "B", "X", "Y", "RightTrigger", "LeftTrigger" };
 
-    private bool _f8Was, _comboDone, _wakeArmed, _started;
+    private bool _f8Was, _f11Was, _comboDone, _wakeArmed, _started;
+    private const int VK_F11 = 0x7A;
     private float _comboSince = -1f, _ignorePadUntil;
     private long _padSeen;
     private string _wakeButton;
@@ -49,6 +50,15 @@ public class ControlSwitch : MonoBehaviour
             if (f8 && !_f8Was)
                 Set(!Plugin.TouchControls.Value, "F8");
             _f8Was = f8;
+
+            // Diagnostics only: flip Legacy/Refined in memory (F11) to compare the same action back to back
+            if (Plugin.Diagnostics.Value)
+            {
+                var f11 = focused && (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
+                if (f11 && !_f11Was)
+                    ControlProfile.CycleRuntime();
+                _f11Was = f11;
+            }
 
             UpdateCombo();
             if (Plugin.AutoSwitchControls.Value)

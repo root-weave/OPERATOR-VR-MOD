@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -18,6 +18,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> SkipExtraCameras;
     internal static ConfigEntry<float> RenderScale;
     internal static ConfigEntry<bool> AntiAliasing;
+    internal static ConfigEntry<string> AaMode;
     internal static ConfigEntry<bool> VRPerformance, PlainLensEffects, ReflectionProbesOnce;
     internal static ConfigEntry<int> SunShadowCascades;
     internal static ConfigEntry<float> ViewDistance;
@@ -80,6 +81,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<float> OnlineViewDistance, OnlineLodScale, HudDistance, HudSize;
     internal static ConfigEntry<bool> TouchAsGamepad;
     internal static ConfigEntry<bool> TouchControls, ForceKeyboardMouse;
+    internal static ConfigEntry<string> ControlProfileSetting;
     internal static ConfigEntry<string> TouchMap;
     internal static ConfigEntry<string> TouchDoubleTap, TouchHold;
     internal static ConfigEntry<string> TouchDpadButton, TouchLeftDpadButton;
@@ -119,6 +121,11 @@ public class Plugin : BasePlugin
     public override void Load()
     {
         Logger = Log;
+        // Core logging is a primitive with no host dependency: the adapter installs the writers.
+        global::U2VR.Core.Log.InfoWriter = m => Logger.LogInfo(m);
+        global::U2VR.Core.Log.WarnWriter = m => Logger.LogWarning(m);
+        global::U2VR.Core.Log.ErrorWriter = m => Logger.LogError(m);
+        XrHost.Current = new OperatorXrHost();
         Logger.LogInfo($"{Name} {Version} loading");
 
         // The game's shaders lack single-pass instanced variants (only the left eye draws), so default to multi-pass
@@ -131,6 +138,9 @@ public class Plugin : BasePlugin
             "Takes effect the next time VR starts (F4).");
         AntiAliasing = Config.Bind("Rendering", "AntiAliasing", true,
             "If the game's anti-aliasing is off, use SMAA while VR runs (edges shimmer much more in VR).");
+        AaMode = Config.Bind("Rendering", "AaMode", "Game",
+            "Anti-aliasing mode on the main camera while VR runs: Game (the game's own), None (sharpest, aliased), " +
+            "FXAA (soft), TAA (smooth but ghosts when you move - worst in VR), SMAA (sharp and cheap). Restored when VR stops.");
 
         VRPerformance = Config.Bind("Rendering", "VRPerformance", true,
             "While VR runs, turn off effects that are drawn once per eye and cost a lot: volumetric clouds, " +
@@ -277,12 +287,11 @@ public class Plugin : BasePlugin
         ForceKeyboardMouse = Config.Bind("Controls", "ForceKeyboardMouse", false,
             "Use keyboard and mouse even when VR controllers are detected: the Touch mappings, the IRLaserLight and " +
             "the touch hand aim are all off, whatever TouchControls says. F8 toggles it while playing.");
-        TouchMap = Config.Bind("Controls", "TouchMap",
-            "RightTrigger=Shoot, LeftTrigger=Aim, A=Run, B=Crouch, X=Reload, Y=Firemode, LeftStickClick=Prone, " +
-            "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=IRLaserLightsToggle, " +
-            "DpadRight=SwitchGrenades, DpadDown=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
-            "LeftDpadDown=OpenATAK, LeftDpadRight=HealthMenu, " +
-            "Menu=Escape",
+        ControlProfileSetting = Config.Bind("Controls", "ControlProfile", ControlProfile.LegacyName,
+            "Which control style the Touch controllers use. Legacy = the upstream 1.3.0 layout and behaviour " +
+            "(the parity reference in systems/Controls-Parity.md), adapted to the current game. Refined = the newer " +
+            "style. TouchMap follows the profile unless you have edited TouchMap yourself. Takes effect at once.");
+        TouchMap = Config.Bind("Controls", "TouchMap", ControlProfile.DefaultTouchMap,
             "Touch button = game action. Buttons: A, B, X, Y, RightTrigger, LeftTrigger, RightGrip, LeftGrip, " +
             "RightStickClick, LeftStickClick, LeftThumbrest, RightThumbrest, Menu, the virtual D-pad DpadUp, DpadDown, " +
             "DpadLeft, DpadRight (right stick while TouchDpadButton is held; DpadUp = sight switch: flips a magnifier " +
@@ -739,6 +748,7 @@ public class Plugin : BasePlugin
         TryAdd(typeof(VRDiagnostics));
 
         // Manual OpenXR start/stop (F4 / F9)
+        OpenXRNative.PluginDir = System.IO.Path.Combine(Paths.GameRootPath, $"{Paths.ProcessName}_Data", "Plugins", "x86_64");
         OpenXRNative.RegisterResolver();
         TryAdd(typeof(OpenXRBootstrap));
 
@@ -798,6 +808,8 @@ public class Plugin : BasePlugin
         // game, so it's only added with diagnostics on)
         if (Diagnostics.Value)
             TryAdd(typeof(TouchGamepad));
+        if (Diagnostics.Value)
+            TryAdd(typeof(VRInputProbe));
         TryAdd(typeof(TouchKeys));
 
         // Controller vibration: each shot, and short buzzes as feedback
@@ -828,6 +840,7 @@ public class Plugin : BasePlugin
         TryAdd(typeof(StatusHud));
         TryAdd(typeof(ColourBoost));
         TryAdd(typeof(NightVision));
+        TryAdd(typeof(NearEyeProbe));
 
         // Temporary: logs what laptop clicks hit
         if (Diagnostics.Value)
@@ -859,6 +872,7 @@ public class Plugin : BasePlugin
         ExtraCameras.Apply(harmony);
 
         // Foveated rendering through NVIDIA's variable rate shading, per eye
+        NvFoveation.StrengthSource = () => FoveatedRendering.Value;
         NvFoveation.Apply(harmony);
 
         // Interactables are found from where you look, not where the hand-aimed gun points
@@ -881,6 +895,9 @@ public class Plugin : BasePlugin
         OperatorVR.MissionScreen.Apply(harmony);
         VRFoliage.Apply(harmony);
         VRPointer.ApplyPointerOverPatch(harmony);
+
+        // Which control style is active, the map it resolved and what the profile changes
+        ControlProfile.LogSummary();
 
     }
 
@@ -909,14 +926,3 @@ public class Plugin : BasePlugin
     /// <summary>Touch controller mappings in use: Controls.TouchControls on, and not forced to keyboard/mouse.</summary>
     internal static bool TouchActive => TouchControls.Value && !ForceKeyboardMouse.Value;
 }
-
-
-
-
-
-
-
-
-
-
-

@@ -67,6 +67,7 @@ Reticles: layer 16 renderers -> main camera (only if layer in mask)
 
 ## Hypotheses (labelled)
 - IR laser invisibility is upstream of the lens (IR OBJECTS layer/material) - would be proven by the IR device inventory naming it with an IR material.
+- Freezing the followers may have emptied the static lens registry the passes read (`NvgLensFollower.ActiveLensRenderers`, `LensWorldCenters`, `HasActiveLenses`, `s_driver`) or closed `NvgViewGate` - would be proven by the `[NVG] Registry:` probe (added 2026-12-21) showing empty/closed while worn vs populated/closed vs open natively.
 - The ECOTI oval offset comes from a flat-screen viewport - would be proven by an exposed viewport/info field difference.
 - The first-frame native housing is the game's own variant before suppression re-asserts.
 
@@ -84,3 +85,9 @@ Head-lock the device (the game parents it to the aim camera); stop lens animatio
 - Reticle layer move: kept (unverified in-game).
 - Layer-16 mask and IR mask widening: reverted.
 - ATAK: out of scope - game-owned, works natively.
+
+## Functional / cosmetic split (designed 2026-12-21)
+- Functional set (never moved, frozen, scaled or restyled): lens renderers from NvgLensFollower.LensRenderers, the followers, the aperture stencil, the IR passes. Verdict: VR-required delta is NONE for this set - it must behave exactly as flat.
+- Cosmetic set (ours to style): every other renderer under the NVGs roots - housing, frames, straps, covers. Head-lock and scale apply only here.
+- Why: moving functional geometry breaks the link between the lens position and the game's screen-space IR composite - that is why the native NVG shows the IR laser and ours did not.
+- Status: queued - implement with a matching in-game verification (bubbles/IR laser visible, housing sized as preferred).

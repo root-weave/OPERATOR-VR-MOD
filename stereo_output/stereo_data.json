@@ -1,0 +1,67 @@
+{
+  "config": {
+    "camera_name": "GAME CAMERA",
+    "fov": 110.7,
+    "near": 0.01,
+    "stereo": true,
+    "eye_width_px": 3424,
+    "eye_height_px": 3424,
+    "eye_separation_m": 0.035,
+    "focal_length_px": 1183.2360151659557,
+    "principal_px": 1712.0
+  },
+  "intrinsics": {
+    "fov_deg": 110.7,
+    "near_m": 0.01,
+    "focal_length_px": 1183.2360151659557,
+    "principal_px": 1712.0,
+    "image_width_px": 3424,
+    "image_height_px": 3424
+  },
+  "eye_separation_m": 0.035,
+  "objects": [
+    {
+      "name": "player_head",
+      "u": 1698,
+      "v": 1712,
+      "depth_m": 1.5,
+      "visible": true
+    },
+    {
+      "name": "gun_barrel",
+      "u": 1891,
+      "v": 1712,
+      "depth_m": 1.2,
+      "visible": true
+    },
+    {
+      "name": "scope_lens",
+      "u": 1572,
+      "v": 1712,
+      "depth_m": 1.0,
+      "visible": true
+    },
+    {
+      "name": "env_crate",
+      "u": 1263,
+      "v": 1712,
+      "depth_m": 4.0,
+      "visible": true
+    },
+    {
+      "name": "env_sun",
+      "u": null,
+      "v": null,
+      "depth_m": null,
+      "visible": false
+    },
+    {
+      "name": "ground",
+      "u": null,
+      "v": null,
+      "depth_m": 0.0,
+      "visible": true
+    }
+  ],
+  "alignment": null
+}

@@ -25,6 +25,13 @@
   <ItemGroup>
     <Compile Remove="decompiled\**" />
 	<Compile Remove="decompiled2\**" />
+    <!-- the U2VR framework tree is its own solution -->
+    <Compile Remove="U2VR\**" />
+  </ItemGroup>
+
+  <!-- The reusable framework core (game-agnostic). -->
+  <ItemGroup>
+    <ProjectReference Include="U2VR\src\U2VR.Core\U2VR.Core.csproj" />
   </ItemGroup>
 
   <!-- BepInEx 6 IL2CPP runtime -->
@@ -66,6 +73,7 @@
     <Reference Include="Unity.RenderPipelines.Core.Runtime"><HintPath>$(InteropDir)\Unity.RenderPipelines.Core.Runtime.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.Localization"><HintPath>$(InteropDir)\Unity.Localization.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime"><HintPath>$(InteropDir)\Unity.RenderPipelines.HighDefinition.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Cinemachine"><HintPath>$(InteropDir)\Unity.Cinemachine.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
   <!-- Copy the built plugin into the game after every build -->
@@ -73,6 +81,7 @@
   <Target Name="InstallPlugin" AfterTargets="Build" Condition="'$(SkipInstall)' != 'true'">
     <MakeDir Directories="$(PluginInstallDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginInstallDir)" />
+    <Copy SourceFiles="$(OutDir)U2VR.Core.dll" DestinationFolder="$(PluginInstallDir)" Condition="Exists('$(OutDir)U2VR.Core.dll')" />
     <Message Importance="high" Text="Installed $(TargetFileName) to $(PluginInstallDir)" />
   </Target>
 

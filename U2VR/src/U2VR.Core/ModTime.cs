@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 
-namespace OperatorVR;
+namespace U2VR.Core;
 
 /// <summary>
 /// How much main-thread time the mod's own scripts take. With Virtual Desktop's runtime the main thread (~12–14 ms per
@@ -11,11 +11,11 @@ namespace OperatorVR;
 /// the busiest game hooks measure themselves (<c>using var _ = ModTime.Measure("...")</c>); VRDiagnostics' 10-second
 /// [Perf] report adds the total and the costliest parts in ms per frame, then starts again.
 /// </summary>
-internal static class ModTime
+public static class ModTime
 {
     private static readonly Dictionary<string, long> s_ticks = new();
 
-    internal readonly struct Scope : IDisposable
+    public readonly struct Scope : IDisposable
     {
         private readonly string _name;
         private readonly long _start;
@@ -33,10 +33,10 @@ internal static class ModTime
         }
     }
 
-    internal static Scope Measure(string name) => new(name);
+    public static Scope Measure(string name) => new(name);
 
     /// <summary>"total x ms/frame: A y, B z, ..." over <paramref name="frames"/> frames, then resets.</summary>
-    internal static string Report(int frames)
+    public static string Report(int frames)
     {
         if (frames <= 0 || s_ticks.Count == 0)
             return "nothing measured";

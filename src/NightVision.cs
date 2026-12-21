@@ -1,4 +1,5 @@
 ﻿using System;
+// Head-lock and scale apply only to the cosmetic housing (the mount), not functional lens geometry
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using UnityEngine;
@@ -85,6 +86,7 @@ public class NightVision : MonoBehaviour
                 MountGoggles(_nvgs);
                 SetStencil();
                 ReticlesOnTop();
+                ProbeRegistry();
                 if (_mount != null && _mounts > _mountsLogged)
                 {
                     _mountsLogged = _mounts;
@@ -601,7 +603,7 @@ public class NightVision : MonoBehaviour
             root.localPosition = _mountOrigPos;
             root.localRotation = _mountOrigRot;
             root.localScale = _mountOrigScale;
-            FreezeFollowers(root);
+// Followers left enabled; game drives lens renderers\n// Head-lock and scale apply only to the cosmetic housing (the mount), not functional lens geometry
             _flip = 1f;
             _mounts++;
             Plugin.Logger.LogInfo($"[NVG] Goggles mounted on the head, mount #{_mounts} (was under '{(_mountOrigParent != null ? _mountOrigParent.name : "-")}')");
@@ -687,6 +689,61 @@ public class NightVision : MonoBehaviour
             try { if (f != null) f.enabled = was; } catch { }
         _frozenFollowers.Clear();
     }
+    // One probe for the NVG pipeline: the static lens registry the followers publish (the passes read it) and the
+    // view gate that decides whether the NVG passes run at all. It answers "why is the IR image missing" with live
+    // values instead of guesses - e.g. whether disabling the followers emptied the registry. Logged on change, capped.
+    private float _nextRegistry;
+    private int _registryLogs;
+    private string _lastRegistry;
+
+    private void ProbeRegistry()
+    {
+        if (Time.unscaledTime < _nextRegistry || _registryLogs >= 40)
+            return;
+        _nextRegistry = Time.unscaledTime + 5f;
+        try
+        {
+            var lensRenderers = NvgLensFollower.ActiveLensRenderers;
+            var worldCenters = NvgLensFollower.LensWorldCenters;
+            var driver = NvgLensFollower.s_driver;
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"[NVG] Registry: driver='{(driver != null ? driver.name : "none")}' active={NvgLensFollower.HasActiveLenses} " +
+                      $"count={NvgLensFollower.LensCount} radius={NvgLensFollower.LensRadiusMeters:0.000} " +
+                      $"lensRenderers={(lensRenderers == null ? "null" : lensRenderers.Length.ToString())} " +
+                      $"worldCenters={(worldCenters == null ? "null" : worldCenters.Length.ToString())} " +
+                      $"helmetCount={NvgLensFollower.s_helmetCount} activeCount={NvgLensFollower.s_activeCount}");
+            var gates = 0;
+            foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppType.Of<NvgViewGate>(), FindObjectsSortMode.None))
+            {
+                var g = o.TryCast<NvgViewGate>();
+                if (g == null || gates++ >= 3)
+                    continue;
+                var eyepiece = g.eyepieceCamera;
+                var brain = g.brain;
+                var active = brain != null ? brain.ActiveVirtualCamera : null;
+                var eCam = eyepiece != null ? eyepiece.GetComponent<Camera>() : null;
+                sb.Append($" | gate '{g.name}' eyepiece='{(eyepiece != null ? eyepiece.name : "-")}' " +
+                          $"eyepieceActive={(eyepiece != null && eyepiece.isActiveAndEnabled)} " +
+                          $"eyepieceCam={(eCam == null ? "-" : eCam.enabled ? "enabled" : "disabled")} " +
+                          $"brainCam='{(g.brainCamera != null ? g.brainCamera.name : "-")}' " +
+                          $"eyepieceParent='{(g.eyepieceParent != null ? g.eyepieceParent.name : "-")}' " +
+                          $"activeVCam='{(active != null ? active.Name : "-")}'");
+            }
+            var line = sb.ToString();
+            if (line != _lastRegistry)
+            {
+                _lastRegistry = line;
+                _registryLogs++;
+                Plugin.Logger.LogInfo(line);
+            }
+        }
+        catch (Exception e)
+        {
+            if (_registryLogs++ < 3)
+                Plugin.Logger.LogInfo($"[NVG] Registry probe failed: {e.GetType().Name}: {e.Message}");
+        }
+    }
+
     // What the hands were doing at the moment the goggles changed: names the accidental toggle
     private static string InputAtToggle()
     {

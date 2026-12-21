@@ -134,7 +134,8 @@ Motion controllers (Oculus Touch):
 
   Set TouchControls = true under [Controls] in
   BepInEx\config\com.operatorvr.mod.cfg. The file OPERATOR-VR-Touch-Controls.png
-  in the zip shows every button.
+  in the zip shows every button. ControlProfile in the same section picks the
+  control style: Legacy (default: the original 1.3.0 layout) or Refined.
 
   - Aim with your hand. The gun points where the right controller points.
   - Front of the gun: bring your left hand to the front of the rifle (or SMG)
@@ -261,6 +262,9 @@ Licence:
   BepInEx is LGPL-2.1 (see BepInEx-LICENSE.txt).
 
 Changelog (v1.6.0):
+  - Controls.ControlProfile: Legacy (the original 1.3.0 Touch layout and
+    behaviour, adapted to the current game) or Refined; parity matrix and
+    real-play checklist in systems\Controls-Parity.md
   - In progress: immersive NVG polish (3-tube panels, ECOTI seam, IR device visibility)
   - NVG reticles: holosight / collimator reticles are visible again in NVG
     (only the reticle renderers move layers - the IR layer stays hidden from

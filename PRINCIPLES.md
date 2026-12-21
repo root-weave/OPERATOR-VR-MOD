@@ -38,11 +38,14 @@ these, the change is wrong.
     global `surgical-engineering` skill. A rule is never silently dropped; it is
     superseded with a stated reason.
 15. **Instrument once, then cut.** When the mechanism is unknown, design one
-    complete instrument that answers every open question at once - all relevant
-    fields, both states (before/after, flat/VR), and the invariants you expect -
-    and fix from that data. Don't add one log line per guess, and don't re-measure
-    what a good instrument already told you. Good logs are cheap to keep and
-    expensive to keep adding: measure once, cut twice.
+    complete **measurement set** that answers every open question at once - all
+    relevant fields, both states (before/after, flat/VR), and the invariants you
+    expect - and fix from that data. Don't add one log line per guess, and don't
+    re-measure what a good measurement set already told you. A measurement set
+    may include multiple probes (log counters, captures, console commands, state
+    dumps) - the "one" discipline is planning all points before the run, not
+    limiting yourself to a single probe. Good measurement sets are cheap to keep
+    and expensive to keep adding: measure once, cut twice.
 16. **One primitive per mechanic.** When the same mechanic appears a third time
     (restore, throttled lookup, once-log, patch apply), extract it into one named
     primitive with one owner. Duplication at the mechanic level is a defect even
@@ -91,3 +94,15 @@ and especially mid-debug:
     states what is known as fact and what is hypothesis - each with its evidence.
 23. **What gets measured gets done.** Every system has one instrument and one
     dossier. What isn't recorded isn't known.
+24. **Separate functional from cosmetic.** Any object that participates in game
+    logic - drives a pass, a raycast, a projection, a stencil or a state - is
+    functional: never moved, scaled, frozen or restyled as decoration. Restyle only
+    the cosmetic shell around it.
+
+25. **Measurement gates must be runtime-observable, never pre-configured.** An
+    instrument may not require the user to set a config value before it will report
+    (the user cannot verify what they haven't seen yet). If an instrument is
+    inactive until a config is set, redesign the gate to be always-on when the
+    system is active, and let the log accumulate entries that the user can review
+    after the session. Never make observation conditional on a value that answers
+    the question you're trying to answer.

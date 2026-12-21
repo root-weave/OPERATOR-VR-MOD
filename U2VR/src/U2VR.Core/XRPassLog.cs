@@ -2,8 +2,10 @@ using System;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.XR;
 
-namespace OperatorVR;
+namespace U2VR.Core;
 
 /// <summary>
 /// Temporary: in 'Georgia 1 Day' the right eye keeps the previous scene and the left eye flickers between
@@ -11,12 +13,12 @@ namespace OperatorVR;
 /// target and array slice each eye goes to) for the first frames after VR starts and after each scene
 /// change, so the two scenes can be compared.
 /// </summary>
-internal static class XRPassLog
+public static class XRPassLog
 {
     private static string _scene;
     private static int _loggedThisScene;
 
-    internal static void Apply(Harmony harmony)
+    public static void Apply(Harmony harmony)
     {
         // Two hooks in case IL2CPP inlined one of them; each is patched separately so one failing doesn't stop the other
         TryPatch(harmony, AccessTools.Method(typeof(XRLayout), nameof(XRLayout.AddPass)), nameof(PassAdded));
@@ -29,24 +31,24 @@ internal static class XRPassLog
         {
             if (target == null)
             {
-                Plugin.Logger.LogWarning($"[XRPass] no method for {postfix}");
+                Log.Warn($"[XRPass] no method for {postfix}");
                 return;
             }
             harmony.Patch(target, postfix: new HarmonyMethod(typeof(XRPassLog), postfix));
-            Plugin.Logger.LogInfo($"[XRPass] hooked {target.DeclaringType?.Name}.{target.Name}");
+            Log.Info($"[XRPass] hooked {target.DeclaringType?.Name}.{target.Name}");
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError($"[XRPass] patching {postfix} failed: {e.GetType().Name}: {e.Message}");
+            Log.Error($"[XRPass] patching {postfix} failed: {e.GetType().Name}: {e.Message}");
         }
     }
 
     // Arguments found by type: the original parameter names aren't known for sure
-    private static void PassReconfigured(object[] __args) => Log("reconfigured", __args);
+    private static void PassReconfigured(object[] __args) => LogPass("reconfigured", __args);
 
-    private static void PassAdded(object[] __args) => Log("added", __args);
+    private static void PassAdded(object[] __args) => LogPass("added", __args);
 
-    private static void Log(string what, object[] args)
+    private static void LogPass(string what, object[] args)
     {
         Camera camera = null;
         XRPass pass = null;
@@ -60,7 +62,7 @@ internal static class XRPassLog
         if (what == "added")
             Count(camera);
         if (pass != null)
-            Log(what, camera, pass);
+            LogPass(what, camera, pass);
     }
 
     // Renders per camera over 10 s, to see how often extra cameras (like Georgia's 'Camera') draw
@@ -69,7 +71,7 @@ internal static class XRPassLog
 
     private static void Count(Camera camera)
     {
-        if (!OpenXRBootstrap.IsRunning)
+        if (!XrState.IsRunning)
             return;
         var name = camera == null ? "-" : camera.name;
         s_counts.TryGetValue(name, out var n);
@@ -81,13 +83,13 @@ internal static class XRPassLog
         var parts = new System.Collections.Generic.List<string>();
         foreach (var kv in s_counts)
             parts.Add($"'{kv.Key}' {kv.Value}");
-        Plugin.Logger.LogInfo($"[XRPass] passes per camera over {elapsed:0}s: {string.Join(", ", parts)}");
+        Log.Info($"[XRPass] passes per camera over {elapsed:0}s: {string.Join(", ", parts)}");
         s_counts.Clear();
         s_countStart = Time.unscaledTime;
     }
 
     /// <summary>Instance IDs of the textures each eye (multipassId) was rendered into, for EyeCapture.</summary>
-    internal static readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.HashSet<int>> EyeTargets = new();
+    public static readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.HashSet<int>> EyeTargets = new();
 
     private static readonly System.Text.RegularExpressions.Regex InstanceIdRx = new(@"InstanceID (-?\d+)");
 
@@ -109,13 +111,13 @@ internal static class XRPassLog
     }
 
     /// <summary>Instance ID of the texture each eye (multipassId) was most recently rendered into.</summary>
-    internal static readonly System.Collections.Generic.Dictionary<int, int> LastTarget = new();
+    public static readonly System.Collections.Generic.Dictionary<int, int> LastTarget = new();
 
-    private static void Log(string what, Camera camera, XRPass xrPass)
+    private static void LogPass(string what, Camera camera, XRPass xrPass)
     {
         try
         {
-            if (OpenXRBootstrap.IsRunning)
+            if (XrState.IsRunning)
                 RememberTarget(xrPass);
             else
                 EyeTargets.Clear();
@@ -124,7 +126,7 @@ internal static class XRPassLog
 
         try
         {
-            if (!OpenXRBootstrap.IsRunning)
+            if (!XrState.IsRunning)
             {
                 _scene = null;
                 return;
@@ -143,7 +145,7 @@ internal static class XRPassLog
             var slices = "";
             for (var v = 0; v < xrPass.viewCount; v++)
                 slices += (v == 0 ? "" : ",") + xrPass.GetTextureArraySlice(v);
-            Plugin.Logger.LogInfo($"[XRPass] {what} '{scene}' camera='{(camera == null ? "-" : camera.name)}' enabled={xrPass.enabled} " +
+            Log.Info($"[XRPass] {what} '{scene}' camera='{(camera == null ? "-" : camera.name)}' enabled={xrPass.enabled} " +
                                   $"multipassId={xrPass.multipassId} cullingPassId={xrPass.cullingPassId} views={xrPass.viewCount} " +
                                   $"singlePass={xrPass.singlePassEnabled} slices=[{slices}] target={xrPass.renderTarget} " +
                                   $"desc={desc.dimension} {desc.width}x{desc.height}x{desc.volumeDepth} scaled={xrPass.renderTargetScaledWidth}x{xrPass.renderTargetScaledHeight} " +
@@ -152,7 +154,7 @@ internal static class XRPassLog
         catch (Exception e)
         {
             if (_loggedThisScene < 20)
-                Plugin.Logger.LogError($"[XRPass] log error {e.GetType().Name}: {e.Message}");
+                Log.Error($"[XRPass] log error {e.GetType().Name}: {e.Message}");
         }
     }
 }

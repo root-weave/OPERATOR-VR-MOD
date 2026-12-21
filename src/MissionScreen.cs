@@ -1171,7 +1171,7 @@ public class MissionScreen : MonoBehaviour
     {
         try
         {
-            foreach (var entry in (Plugin.TouchMap.Value ?? "").Split(','))
+            foreach (var entry in (ControlProfile.TouchMap ?? "").Split(','))
             {
                 var kv = entry.Split('=');
                 if (kv.Length == 2 && string.Equals(kv[1].Trim(), action, StringComparison.OrdinalIgnoreCase))

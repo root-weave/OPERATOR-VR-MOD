@@ -59,6 +59,18 @@ public class TouchKeys : MonoBehaviour
         ["Menu"] = (XRNode.LeftHand, "MenuButton", false),
         ["LeftThumbrest"] = (XRNode.LeftHand, "ThumbrestTouch", false),
         ["RightThumbrest"] = (XRNode.RightHand, "ThumbrestTouch", false),
+        ["LeftBumper"] = (XRNode.LeftHand, "LeftBumper", false),
+        ["RightBumper"] = (XRNode.RightHand, "RightBumper", false),
+        ["View"] = (XRNode.LeftHand, "ViewButton", false),
+    };
+
+    // Where a logical button lives on other hardware when the first source isn't there (Steam Frame has all
+    // four face buttons on the right hand, and its menu button is on the right too)
+    private static readonly Dictionary<string, (XRNode hand, string usage, bool analog)> Fallbacks = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["X"] = (XRNode.RightHand, "XButton", false),
+        ["Y"] = (XRNode.RightHand, "YButton", false),
+        ["Menu"] = (XRNode.RightHand, "MenuButton", false),
     };
 
     // Virtual D-pads: while Controls.TouchDpadButton is held the right stick is a D-pad (and doesn't turn); while
@@ -82,7 +94,14 @@ public class TouchKeys : MonoBehaviour
     // thumbrest made it a D-pad instead (2026-11-04; the D-pad is wanted in play only)
     private static bool DpadHeld() => !WeaponBench.Open && Held(Plugin.TouchDpadButton.Value);
 
-    private static bool LeftDpadHeld() => Held(Plugin.TouchLeftDpadButton.Value);
+    private static bool LeftDpadHeld()
+    {
+        if (Held(Plugin.TouchLeftDpadButton.Value))
+            return true;
+        // One-D-pad hardware (Steam Frame): the configured layer button may not exist, so the left bumper
+        // doubles as the second layer while a real D-pad is present
+        return PhysicalDpadPresent() && Held("LeftBumper");
+    }
 
     private static bool Held(string button)
     {
@@ -155,7 +174,7 @@ public class TouchKeys : MonoBehaviour
 
             // Interact can be on more than one button (A and the right stick click): hold-to-interact keeps one state,
             // so it runs once, on the first of them, held while any of them is (A doesn't count in a menu)
-            var holdInteract = Plugin.HoldToInteract.Value;
+            var holdInteract = ControlProfile.HoldToInteract;
             Mapping interactLead = null;
             var interactDown = false;
             if (holdInteract)
@@ -812,10 +831,20 @@ public class TouchKeys : MonoBehaviour
     private static XRNode HandOf(string button)
     {
         if (Buttons.TryGetValue(button, out var b))
+        {
+            if (Fallbacks.TryGetValue(button, out var f) && !HasUsage(b.hand, b.usage) && HasUsage(f.hand, f.usage))
+                return f.hand;
             return b.hand;
+        }
         if (DpadDirs.TryGetValue(button, out var d))
-            return d.leftStick ? XRNode.LeftHand : XRNode.RightHand;
+            return PhysicalDpadPresent() ? XRNode.LeftHand : d.leftStick ? XRNode.LeftHand : XRNode.RightHand;
         return XRNode.RightHand;
+    }
+
+    private static bool HasUsage(XRNode hand, string usage)
+    {
+        var d = InputDevices.GetDeviceAtXRNode(hand);
+        return d.isValid && XRFeature.Bool(d.deviceId, usage, out _);
     }
 
     // Lean by tilting your head (Controls.HeadLean): the game leans only while Q/E is held, so the key is held while
@@ -1087,10 +1116,52 @@ public class TouchKeys : MonoBehaviour
 
     private static readonly Dictionary<string, bool> s_dpadDown = new(StringComparer.OrdinalIgnoreCase);
 
+    // Physical D-pad (Steam Frame controllers, 2026-12-21): the left controller has the only real
+    // D-pad, exposed as DpadUp/Down/Left/Right (OpenXR /input/dpad_*/click). Dpad* read it directly;
+    // LeftDpad* use the same D-pad while their layer button (or the left bumper) is held.
+    private static bool s_physDpadFound, s_physDpadHinted;
+    private static float s_nextPhysCheck;
+
+    private static bool PhysicalDpadPresent()
+    {
+        if (Time.unscaledTime < s_nextPhysCheck)
+            return s_physDpadFound;
+        s_nextPhysCheck = Time.unscaledTime + 2f;
+        var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        var found = left.isValid &&
+                    (XRFeature.Bool(left.deviceId, "DpadUp", out _) || XRFeature.Bool(left.deviceId, "DpadDown", out _) ||
+                     XRFeature.Bool(left.deviceId, "DpadLeft", out _) || XRFeature.Bool(left.deviceId, "DpadRight", out _));
+        if (found && !s_physDpadFound)
+            Plugin.Logger.LogInfo("[Touch] Physical D-pad found on the left controller: Dpad* read it directly");
+        if (!found && !s_physDpadFound && !s_physDpadHinted && Time.unscaledTime > 5f)
+        {
+            s_physDpadHinted = true;
+            Plugin.Logger.LogInfo("[Touch] No physical D-pad found: the stick-based D-pads stay as configured");
+        }
+        s_physDpadFound = found;
+        return found;
+    }
+
+    private static bool PhysicalDpadDirection(Vector2 dir)
+    {
+        if (!PhysicalDpadPresent())
+            return false;
+        var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        bool B(string usage) => XRFeature.Bool(left.deviceId, usage, out var v) && v;
+        var v2 = new Vector2((B("DpadRight") ? 1f : 0f) - (B("DpadLeft") ? 1f : 0f),
+                            (B("DpadUp") ? 1f : 0f) - (B("DpadDown") ? 1f : 0f));
+        return Vector2.Dot(v2, dir) > 0.5f;
+    }
+
     internal static bool IsPressed(string button)
     {
         if (DpadDirs.TryGetValue(button, out var pad))
         {
+            // The real D-pad is the primary layer; the second layer is the same D-pad with its layer held
+            if (!pad.leftStick && !WeaponBench.Open && PhysicalDpadDirection(pad.dir))
+                return true;
+            if (pad.leftStick && LeftDpadHeld() && PhysicalDpadDirection(pad.dir))
+                return true;
             if (!(pad.leftStick ? LeftDpadHeld() : DpadHeld()))
             {
                 s_dpadDown[button] = false;
@@ -1119,6 +1190,19 @@ public class TouchKeys : MonoBehaviour
         if (s_stickComboLeft && string.Equals(button, "LeftStickClick", StringComparison.OrdinalIgnoreCase))
             return false;
         var d = InputDevices.GetDeviceAtXRNode(b.hand);
+        // Steam Frame keeps all four face buttons (and the menu) on the right hand: use that source if the
+        // Touch-side one isn't on this hardware
+        if (Fallbacks.TryGetValue(button, out var f))
+        {
+            var fd = InputDevices.GetDeviceAtXRNode(f.hand);
+            var haveFallback = fd.isValid &&
+                               (f.analog ? XRFeature.Float(fd.deviceId, f.usage, out _) : XRFeature.Bool(fd.deviceId, f.usage, out _));
+            if (haveFallback)
+            {
+                b = f;
+                d = fd;
+            }
+        }
         if (!d.isValid)
             return false;
         if (b.analog)
@@ -1148,7 +1232,7 @@ public class TouchKeys : MonoBehaviour
         s_trigFrame = Time.frameCount;
         // (Only with the hand near the front grip: away from the gun the left trigger aims as normal)
         if (down && !s_trigWas && Plugin.TouchActive && Plugin.FreeLeftHand.Value &&
-            (LeftHand.CanGrabFront || (LeftHand.Gripped && Plugin.FrontGripToggle.Value)) &&
+            (LeftHand.CanGrabFront || (LeftHand.Gripped && ControlProfile.FrontGripToggle)) &&
             !ManualReload.HoldingMagazine)
         {
             s_trigGrabbing = true;
@@ -1221,7 +1305,7 @@ public class TouchKeys : MonoBehaviour
         }
 
         var parsed = new List<Mapping>();
-        foreach (var part in Plugin.TouchMap.Value.Split(','))
+        foreach (var part in ControlProfile.TouchMap.Split(','))
         {
             var kv = part.Split('=');
             if (kv.Length != 2)
@@ -1352,6 +1436,8 @@ public class TouchKeys : MonoBehaviour
         // The user reported the menu button doing nothing: log it to see whether the press arrives at all
         if (m.Button == "Menu")
             Plugin.Logger.LogInfo($"[Touch] Menu button {(down ? "pressed" : "let go")}: {(KeyCode)m.KeyCode} {(down ? "down" : "up")}");
+        if (Plugin.Diagnostics.Value)
+            Plugin.Logger.LogInfo($"[Touch] Edge {m.Button} {(down ? "down" : "up")} -> {m.Action} ({(KeyCode)m.KeyCode})");
         Press(m.KeyCode, down);
     }
 

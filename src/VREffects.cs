@@ -83,6 +83,7 @@ public class VREffects : MonoBehaviour
         try
         {
             FixCamera();
+            ApplyAaMode();
             TrimScopeCameras();
             ApplyLodScale();
             ShadowsOff();
@@ -701,7 +702,10 @@ public class VREffects : MonoBehaviour
         HookBeforeRender();
         TrimFrameSettings(hd);
 
-        if (Plugin.AntiAliasing.Value && hd.antialiasing == HDAdditionalCameraData.AntialiasingMode.None)
+        // Only when AaMode leaves the choice to the game: an explicit AaMode owns the camera's AA
+        // (otherwise this force and ApplyAaMode would fight over it every frame)
+        if (Plugin.AntiAliasing.Value && string.Equals((Plugin.AaMode.Value ?? "Game").Trim(), "Game", StringComparison.OrdinalIgnoreCase)
+            && hd.antialiasing == HDAdditionalCameraData.AntialiasingMode.None)
         {
             // SMAA rather than FXAA: FXAA softened the whole image, which looked blurry in the headset
             hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
@@ -908,8 +912,60 @@ public class VREffects : MonoBehaviour
         _aoVolume = null;
     }
 
+    // Rendering.AaMode: the main camera's anti-aliasing while VR runs (Game = untouched), restored at stop
+    private HDAdditionalCameraData _aaCam;
+    private HDAdditionalCameraData.AntialiasingMode _aaWas;
+    private bool _aaSaved;
+
+    private void ApplyAaMode()
+    {
+        var mode = (Plugin.AaMode.Value ?? "Game").Trim();
+        if (string.Equals(mode, "Game", StringComparison.OrdinalIgnoreCase))
+            return;
+        var cam = Camera.main;
+        if (cam == null)
+            return;
+        var hd = cam.GetComponent<HDAdditionalCameraData>();
+        if (hd == null)
+            return;
+        if (!_aaSaved)
+        {
+            _aaSaved = true;
+            _aaCam = hd;
+            _aaWas = hd.antialiasing;
+        }
+        var want = hd.antialiasing;
+        switch (mode.ToLowerInvariant())
+        {
+            case "none":
+            case "off":
+                want = HDAdditionalCameraData.AntialiasingMode.None;
+                break;
+            case "fxaa":
+                want = HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing;
+                break;
+            case "taa":
+                want = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
+                break;
+            case "smaa":
+                want = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                break;
+        }
+        if (hd.antialiasing != want)
+        {
+            hd.antialiasing = want;
+            Plugin.Logger.LogInfo($"[Effects] Anti-aliasing {_aaWas} -> {want} while VR runs (Rendering.AaMode = {mode})");
+        }
+    }
+
     private void RestoreAll()
     {
+        if (_aaSaved)
+        {
+            _aaSaved = false;
+            try { if (_aaCam != null) _aaCam.antialiasing = _aaWas; } catch { }
+            _aaCam = null;
+        }
         RemoveAoVolume();
         foreach (var b in _addonsOff.Values)
         {

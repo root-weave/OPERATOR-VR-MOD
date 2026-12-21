@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.XR;
 
-namespace OperatorVR;
+namespace U2VR.Core;
 
 /// <summary>
 /// Makes the headset look around inside the game world. The game keeps driving the camera
@@ -54,11 +54,11 @@ public class HeadTracking : MonoBehaviour
     private static int s_viewYawFrame = -10;
 
     /// <summary>Metres the view steps back from the body (eased); the armoury bench uses it so the gun isn't in your face.</summary>
-    internal static float ViewBack;
+    public static float ViewBack;
     private float _viewBackNow;
 
     /// <summary>Sets the yaw (degrees) the VR view faces this frame, independent of the game's camera yaw.</summary>
-    internal static void SetViewYaw(float yaw)
+    public static void SetViewYaw(float yaw)
     {
         s_viewYaw = yaw;
         s_viewYawFrame = Time.frameCount;
@@ -69,7 +69,7 @@ public class HeadTracking : MonoBehaviour
     /// For game code that should use where you look rather than where the gun points (e.g. finding interactables).
     /// </summary>
     /// <summary>The game camera and its own pose, without the head pose added for VR (e.g. the customisation view).</summary>
-    internal static bool TryGetGameCameraPose(out Camera cam, out Vector3 pos, out Quaternion rot)
+    public static bool TryGetGameCameraPose(out Camera cam, out Vector3 pos, out Quaternion rot)
     {
         var self = s_instance;
         cam = self != null && self._cam != null ? self._cam : Camera.main;
@@ -83,12 +83,12 @@ public class HeadTracking : MonoBehaviour
         return true;
     }
 
-    internal static bool TryApplyHeadPoseToGameCamera(out Vector3 savedPos, out Quaternion savedRot)
+    public static bool TryApplyHeadPoseToGameCamera(out Vector3 savedPos, out Quaternion savedRot)
     {
         savedPos = default;
         savedRot = Quaternion.identity;
         var self = s_instance;
-        if (self == null || !self._haveOrigin || !OpenXRBootstrap.IsRunning)
+        if (self == null || !self._haveOrigin || !XrState.IsRunning)
             return false;
         var cam = self._cam != null ? self._cam : Camera.main;
         if (cam == null)
@@ -100,11 +100,11 @@ public class HeadTracking : MonoBehaviour
         var t = cam.transform;
         savedPos = t.position;
         savedRot = t.rotation;
-        t.SetPositionAndRotation(Plugin.PositionalTracking.Value ? worldPos : savedPos, worldRot);
+        t.SetPositionAndRotation(XrHost.Current.PositionalTracking ? worldPos : savedPos, worldRot);
         return true;
     }
 
-    internal static void RestoreGameCameraPose(Vector3 pos, Quaternion rot)
+    public static void RestoreGameCameraPose(Vector3 pos, Quaternion rot)
     {
         var self = s_instance;
         var cam = self != null && self._cam != null ? self._cam : Camera.main;
@@ -113,7 +113,7 @@ public class HeadTracking : MonoBehaviour
     }
 
     /// <summary>The yaw the VR view faces, given the game camera's rotation (its own yaw unless the Touch controls set one).</summary>
-    internal static float ViewYaw(Quaternion gameRot) => BodyYaw(gameRot);
+    public static float ViewYaw(Quaternion gameRot) => BodyYaw(gameRot);
 
     private static float BodyYaw(Quaternion gameRot) =>
         s_viewYawFrame >= Time.frameCount - 1 ? s_viewYaw : gameRot.eulerAngles.y;
@@ -126,7 +126,7 @@ public class HeadTracking : MonoBehaviour
     // stick down and no recenter happened, the simulated F10 never seen
     private static bool s_recenterAsked;
 
-    internal static void RequestRecenter() => s_recenterAsked = true;
+    public static void RequestRecenter() => s_recenterAsked = true;
 
     // A recenter a moment from now (any thread: the headset's own events come in on the runtime's thread). The user,
     // 2026-11-10: after a pause (headset off for the bathroom) the head comes back somewhere else, so wherever it is
@@ -134,13 +134,13 @@ public class HeadTracking : MonoBehaviour
     private static long s_recenterAtTick;
     private static string s_recenterWhy;
 
-    internal static void RecenterAfter(int milliseconds, string why)
+    public static void RecenterAfter(int milliseconds, string why)
     {
         s_recenterWhy = why;
         System.Threading.Interlocked.Exchange(ref s_recenterAtTick, Environment.TickCount64 + milliseconds);
     }
 
-    internal static bool TryGetGameAim(out float pitch, out float yaw)
+    public static bool TryGetGameAim(out float pitch, out float yaw)
     {
         pitch = yaw = 0f;
         var self = s_instance;
@@ -158,7 +158,7 @@ public class HeadTracking : MonoBehaviour
     /// head is: relative to the recentered origin, turned with the view's yaw, placed at the game camera.
     /// False until the head has been recentered.
     /// </summary>
-    internal static bool TryTrackingToWorld(Vector3 pos, Quaternion rot, out Vector3 worldPos, out Quaternion worldRot)
+    public static bool TryTrackingToWorld(Vector3 pos, Quaternion rot, out Vector3 worldPos, out Quaternion worldRot)
     {
         worldPos = default;
         worldRot = Quaternion.identity;
@@ -177,7 +177,7 @@ public class HeadTracking : MonoBehaviour
         var gamePos = self._applied ? self._gamePos : cam.transform.position;
         var gameRot = self._applied ? self._gameRot : cam.transform.rotation;
         var bodyYaw = Quaternion.Euler(0f, BodyYaw(gameRot), 0f);
-        var bodyRot = Plugin.UseGamePitch.Value ? Quaternion.Euler(gameRot.eulerAngles.x, BodyYaw(gameRot), 0f) : bodyYaw;
+        var bodyRot = XrHost.Current.UseGamePitch ? Quaternion.Euler(gameRot.eulerAngles.x, BodyYaw(gameRot), 0f) : bodyYaw;
 
         worldPos = gamePos + bodyYaw * (self._originYawInv * (pos - self._originPos));
         worldRot = bodyRot * (self._originYawInv * rot);
@@ -190,13 +190,13 @@ public class HeadTracking : MonoBehaviour
         // Keep a strong reference to the Il2Cpp delegate for the lifetime of the component
         Application.add_onBeforeRender((UnityAction)new Action(OnBeforeRender));
         StartCoroutine(RestoreAfterFrame().WrapToIl2Cpp());
-        Plugin.Logger.LogInfo("[Head] Head tracking ready (F10 recenters)");
+        Log.Info("[Head] Head tracking ready (F10 recenters)");
     }
 
     // A letter or digit key name -> Windows virtual-key code (letters and digits share their ASCII codes)
     private static int RecenterKeyCode()
     {
-        var name = Plugin.RecenterKey.Value;
+        var name = XrHost.Current.RecenterKey;
         if (string.IsNullOrEmpty(name))
             return 0;
         name = name.Trim().ToUpperInvariant();
@@ -213,7 +213,7 @@ public class HeadTracking : MonoBehaviour
             if (!_loggedFallback)
             {
                 _loggedFallback = true;
-                Plugin.Logger.LogWarning("[Head] End-of-frame restore missed; restored in Update instead");
+                Log.Warn("[Head] End-of-frame restore missed; restored in Update instead");
             }
         }
 
@@ -223,7 +223,7 @@ public class HeadTracking : MonoBehaviour
         if ((down && !_f10Down) || s_recenterAsked)
         {
             _haveOrigin = false;
-            Plugin.Logger.LogInfo($"[Head] Recenter requested{(s_recenterAsked ? " (controller)" : "")}");
+            Log.Info($"[Head] Recenter requested{(s_recenterAsked ? " (controller)" : "")}");
         }
         s_recenterAsked = false;
         var at = System.Threading.Interlocked.Read(ref s_recenterAtTick);
@@ -231,7 +231,7 @@ public class HeadTracking : MonoBehaviour
         {
             System.Threading.Interlocked.Exchange(ref s_recenterAtTick, 0);
             _haveOrigin = false;
-            Plugin.Logger.LogInfo($"[Head] Recenter: {s_recenterWhy}");
+            Log.Info($"[Head] Recenter: {s_recenterWhy}");
         }
         _f10Down = down;
 
@@ -244,15 +244,15 @@ public class HeadTracking : MonoBehaviour
             _sceneSince = Time.unscaledTime;
             _sceneRecentered = false;
         }
-        if (!_sceneRecentered && OpenXRBootstrap.IsRunning && Plugin.RecenterOnLoad.Value && Time.unscaledTime - _sceneSince >= 4f &&
+        if (!_sceneRecentered && XrState.IsRunning && XrHost.Current.RecenterOnLoad && Time.unscaledTime - _sceneSince >= 4f &&
             Time.unscaledDeltaTime < 0.2f)
         {
             _sceneRecentered = true;
             _haveOrigin = false;
-            Plugin.Logger.LogInfo($"[Head] Recenter after loading '{scene}'");
+            Log.Info($"[Head] Recenter after loading '{scene}'");
         }
 
-        if (!OpenXRBootstrap.IsRunning)
+        if (!XrState.IsRunning)
         {
             // Recenter automatically the next time VR starts
             _haveOrigin = false;
@@ -264,7 +264,7 @@ public class HeadTracking : MonoBehaviour
     private void OnBeforeRender()
     {
         using var __t = ModTime.Measure("HeadTracking render");
-        if (!OpenXRBootstrap.IsRunning)
+        if (!XrState.IsRunning)
             return;
 
         try
@@ -285,7 +285,7 @@ public class HeadTracking : MonoBehaviour
                 if (!_loggedWaiting)
                 {
                     _loggedWaiting = true;
-                    Plugin.Logger.LogInfo("[Head] Waiting for headset tracking...");
+                    Log.Info("[Head] Waiting for headset tracking...");
                 }
                 return;
             }
@@ -297,13 +297,13 @@ public class HeadTracking : MonoBehaviour
                 // 180Â° about the facing direction so it's the right way up again. Normal head tilt is far below 90Â°
                 var up = headRot * Vector3.up;
                 _flip = Quaternion.identity;
-                if (up.y < 0f && Plugin.FixUpsideDown.Value)
+                if (up.y < 0f && XrHost.Current.FixUpsideDown)
                 {
                     var fwd = headRot * Vector3.forward;
                     var axis = new Vector3(fwd.x, 0f, fwd.z);
                     axis = axis.sqrMagnitude > 1e-4f ? axis.normalized : Vector3.forward;
                     _flip = Quaternion.AngleAxis(180f, axis);
-                    Plugin.Logger.LogWarning($"[Head] Headset reported upside down (up = {up}, position {headPos}); turning tracking the right way up");
+                    Log.Warn($"[Head] Headset reported upside down (up = {up}, position {headPos}); turning tracking the right way up");
                 }
                 headRot = _flip * headRot;
                 headPos = _flip * headPos;
@@ -312,7 +312,7 @@ public class HeadTracking : MonoBehaviour
                 _originPos = headPos;
                 _originYawInv = Quaternion.Inverse(Quaternion.Euler(0f, headRot.eulerAngles.y, 0f));
                 _haveOrigin = true;
-                Plugin.Logger.LogInfo($"[Head] Recentered at {headPos}");
+                Log.Info($"[Head] Recentered at {headPos}");
             }
             else
             {
@@ -340,9 +340,9 @@ public class HeadTracking : MonoBehaviour
                 {
                     var upY = (headRot * Vector3.up).y;
                     if (_stillFor > 1f)
-                        Plugin.Logger.LogWarning($"[Head] Recentering (upside down while stationary for {_stillFor:0.0} s - the HMD was set down; expected) up.y={upY:0.00}");
+                        Log.Warn($"[Head] Recentering (upside down while stationary for {_stillFor:0.0} s - the HMD was set down; expected) up.y={upY:0.00}");
                     else
-                        Plugin.Logger.LogWarning(jumped
+                        Log.Warn(jumped
                             ? "[Head] Head jumped (headset reset?): recentering"
                             : $"[Head] View upside down while worn ({_upsideDownFor:0.0} s, moving): recentering - up.y={upY:0.00} flip={(_flip == Quaternion.identity ? "identity" : "180")}");
                     _upsideDownFor = 0f;
@@ -354,7 +354,7 @@ public class HeadTracking : MonoBehaviour
 
             var relRot = _originYawInv * headRot;
             var relPos = _originYawInv * (headPos - _originPos);
-            if (!Plugin.PositionalTracking.Value)
+            if (!XrHost.Current.PositionalTracking)
                 relPos = Vector3.zero;
             relPos *= 1f - AimLock();
             // With the Touch controllers, aiming in: the sideways and up/down part of where your head is (compared with
@@ -363,7 +363,7 @@ public class HeadTracking : MonoBehaviour
             // 7 cm to one side). Forward/back still moves. (LockEyeWhenAiming off; the PS5 pad unchanged)
             // (Switched off 17:25: straight after it went in the user said "the aiming is not right, I can't look down the
             // scope properly". Aiming is back as it was before 17:16)
-            if (false && Plugin.TouchControls.Value && !Plugin.LockEyeWhenAiming.Value)
+            if (false && XrHost.Current.TouchControls && !XrHost.Current.LockEyeWhenAiming)
             {
                 var side = SideLock();
                 relPos.x *= 1f - side;
@@ -382,7 +382,7 @@ public class HeadTracking : MonoBehaviour
 
             // Mouse up/down would tilt the whole world, which is uncomfortable in VR, so by default keep only the game's yaw
             var bodyYaw = Quaternion.Euler(0f, BodyYaw(_gameRot), 0f);
-            var bodyRot = Plugin.UseGamePitch.Value ? Quaternion.Euler(_gameRot.eulerAngles.x, BodyYaw(_gameRot), 0f) : bodyYaw;
+            var bodyRot = XrHost.Current.UseGamePitch ? Quaternion.Euler(_gameRot.eulerAngles.x, BodyYaw(_gameRot), 0f) : bodyYaw;
 
             var steady = SteadyEyes(_gamePos, _gameRot);
             _lastSteadyShift = steady - _gamePos;
@@ -394,12 +394,12 @@ public class HeadTracking : MonoBehaviour
             if (!_loggedActive)
             {
                 _loggedActive = true;
-                Plugin.Logger.LogInfo($"[Head] Applying head pose to '{_cam.name}' (positional={Plugin.PositionalTracking.Value}, gamePitch={Plugin.UseGamePitch.Value})");
+                Log.Info($"[Head] Applying head pose to '{_cam.name}' (positional={XrHost.Current.PositionalTracking}, gamePitch={XrHost.Current.UseGamePitch})");
             }
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError($"[Head] {e.GetType().Name}: {e.Message}");
+            Log.Error($"[Head] {e.GetType().Name}: {e.Message}");
         }
     }
 
@@ -409,39 +409,36 @@ public class HeadTracking : MonoBehaviour
     // is in front of the game camera, so a "normal" and a "too close" snapshot can be compared
     private Vector3 _lastSteadyShift, _lastHeadShift;
 
-    internal static void LogPose(string why)
+    public static void LogPose(string why)
     {
         var self = s_instance;
         if (self == null)
             return;
         try
         {
-            self.FindPlayer();
             var cam = self._cam != null ? self._cam : Camera.main;
             if (cam == null)
                 return;
             // Outside onBeforeRender the camera has the game's own pose
             var camPos = cam.transform.position;
             var camRot = cam.transform.rotation;
-            var feet = self._playerRoot != null ? self._playerRoot.position.y : float.NaN;
+            var playerRoot = XrHost.Current.PlayerRoot;
+            var feet = playerRoot != null ? playerRoot.position.y : float.NaN;
             var line = $"[Head] Pose ({why}): game camera {camPos.y - feet:0.00} m above feet, pitch {Mathf.DeltaAngle(0f, camRot.eulerAngles.x):0}Â°, " +
                        $"fov {cam.fieldOfView:0}; view adds steady-height {self._lastSteadyShift.y:+0.00;-0.00} m and head " +
                        $"({self._lastHeadShift.x:+0.00;-0.00}, {self._lastHeadShift.y:+0.00;-0.00}, {self._lastHeadShift.z:+0.00;-0.00}) m; " +
-                       $"held eye height {self._eyeAbove:0.00} m; aiming {(self._player != null && self._player.isADS)}";
-            if (self._player != null)
-            {
-                foreach (var (name, t) in new[] { ("weapon parent", self._player.ActiveWeaponParent), ("active weapon", self._player.activeWeapon != null ? self._player.activeWeapon.transform : null) })
-                    if (t != null)
-                    {
-                        var local = Quaternion.Inverse(camRot) * (t.position - camPos);
-                        line += $"; {name} '{t.name}' at right {local.x:+0.00;-0.00}, up {local.y:+0.00;-0.00}, forward {local.z:+0.00;-0.00} m from the camera";
-                    }
-            }
-            Plugin.Logger.LogInfo(line);
+                       $"held eye height {self._eyeAbove:0.00} m; aiming {XrHost.Current.IsAimingDownSights}";
+            foreach (var (name, t) in new[] { ("weapon parent", XrHost.Current.ActiveWeaponParent), ("active weapon", XrHost.Current.ActiveWeapon) })
+                if (t != null)
+                {
+                    var local = Quaternion.Inverse(camRot) * (t.position - camPos);
+                    line += $"; {name} '{t.name}' at right {local.x:+0.00;-0.00}, up {local.y:+0.00;-0.00}, forward {local.z:+0.00;-0.00} m from the camera";
+                }
+            Log.Info(line);
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError($"[Head] pose report: {e.GetType().Name}: {e.Message}");
+            Log.Error($"[Head] pose report: {e.GetType().Name}: {e.Message}");
         }
     }
 
@@ -459,14 +456,12 @@ public class HeadTracking : MonoBehaviour
 
     private float SideLock()
     {
-        var ads = false;
-        FindPlayer();
-        try { ads = _player != null && _player.isADS; } catch { }
+        var ads = XrHost.Current.IsAimingDownSights;
         _sideLock = Mathf.MoveTowards(_sideLock, ads ? 1f : 0f, Time.unscaledDeltaTime / 0.15f);
         if (ads && !_sideLogged)
         {
             _sideLogged = true;
-            Plugin.Logger.LogInfo("[Head] Aiming (Touch): eye brought onto the sight line (sideways/up-down head offset faded out)");
+            Log.Info("[Head] Aiming (Touch): eye brought onto the sight line (sideways/up-down head offset faded out)");
         }
         return _sideLock;
     }
@@ -474,36 +469,15 @@ public class HeadTracking : MonoBehaviour
     private float AimLock()
     {
         var ads = false;
-        if (Plugin.LockEyeWhenAiming.Value)
-        {
-            FindPlayer();
-            try { ads = _player != null && _player.isADS; } catch { }
-        }
+        if (XrHost.Current.LockEyeWhenAiming)
+            ads = XrHost.Current.IsAimingDownSights;
         _aimLock = Mathf.MoveTowards(_aimLock, ads ? 1f : 0f, Time.unscaledDeltaTime / 0.12f);
         if (ads && !_aimLogged)
         {
             _aimLogged = true;
-            Plugin.Logger.LogInfo("[Head] Aiming: eye held on the sight (head movement faded out until the gun comes down)");
+            Log.Info("[Head] Aiming: eye held on the sight (head movement faded out until the gun comes down)");
         }
         return _aimLock;
-    }
-
-    private void FindPlayer()
-    {
-        if (_playerRoot != null || Time.unscaledTime < _nextPlayerFind)
-            return;
-        _nextPlayerFind = Time.unscaledTime + 2f;
-        _haveEyeAbove = false;
-        foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppInterop.Runtime.Il2CppType.Of<PlayerNetworking>(), FindObjectsSortMode.None))
-        {
-            var p = o.TryCast<PlayerNetworking>();
-            if (p != null && p.gameObject.name.Contains("MyPlayer"))
-            {
-                _playerRoot = p.transform;
-                _player = p;
-                break;
-            }
-        }
     }
 
     // ---- Steady eye height (Head.SteadyEyeHeight) ----
@@ -512,22 +486,25 @@ public class HeadTracking : MonoBehaviour
     // height above the player's feet is learnt while the game's aim is roughly level (so crouching or going prone
     // still lowers it), and held while the stick aims further up or down; rising is always followed at once
     private Transform _playerRoot;
-    private PlayerNetworking _player;
-    private float _nextPlayerFind;
     private float _eyeAbove;
     private bool _haveEyeAbove;
     private float _nextCrouchLog;
 
     /// <summary>The game's aim pitch (degrees up or down) while the view is held at standing height, else 0. The
     /// character is bent over then, and BodyHider hides its torso so you don't see it from the held view.</summary>
-    internal static float EyeHeld { get; private set; }
+    public static float EyeHeld { get; private set; }
 
     private Vector3 SteadyEyes(Vector3 gamePos, Quaternion gameRot)
     {
         EyeHeld = 0f;
-        if (!Plugin.SteadyEyeHeight.Value)
+        if (!XrHost.Current.SteadyEyeHeight)
             return gamePos;
-        FindPlayer();
+        var root = XrHost.Current.PlayerRoot;
+        if (root != _playerRoot)
+        {
+            _playerRoot = root;
+            _haveEyeAbove = false;   // a new player: learn its eye height from scratch
+        }
         if (_playerRoot == null)
             return gamePos;
         var feet = _playerRoot.position.y;
@@ -540,8 +517,7 @@ public class HeadTracking : MonoBehaviour
         // above or below them. The learnt height is only updated as usual meanwhile: it used to be set to the
         // camera's height outright, so aiming while looking down learnt the bent-over height, and after lowering the
         // gun the view stayed ducked until you looked level again
-        var ads = false;
-        try { ads = _player != null && _player.isADS; } catch { }
+        var ads = XrHost.Current.IsAimingDownSights;
         if (ads)
         {
             if (!_haveEyeAbove || above > _eyeAbove)
@@ -568,10 +544,10 @@ public class HeadTracking : MonoBehaviour
         else
             _eyeAbove = Mathf.Lerp(_eyeAbove, above, (1f - hold) * Mathf.Min(1f, Time.unscaledDeltaTime * 8f));
         gamePos.y = Mathf.Lerp(gamePos.y, feet + _eyeAbove, hold);
-        if (Plugin.Diagnostics.Value && Time.unscaledTime >= _nextCrouchLog)
+        if (XrHost.Current.Diagnostics && Time.unscaledTime >= _nextCrouchLog)
         {
             _nextCrouchLog = Time.unscaledTime + 2f;
-            Plugin.Logger.LogInfo($"[Head] eye height: game y {gamePos.y:0.00}, feet {feet:0.00}, above {above:0.00}, " +
+            Log.Info($"[Head] eye height: game y {gamePos.y:0.00}, feet {feet:0.00}, above {above:0.00}, " +
                                   $"learnt {_eyeAbove:0.00}, hold {hold:0.00}, pitch {pitch:0}");
         }
         // How steep, while held (not aiming down the sights: the view then follows the game's camera)
@@ -589,7 +565,7 @@ public class HeadTracking : MonoBehaviour
             if (!_restoreLoopSeen)
             {
                 _restoreLoopSeen = true;
-                Plugin.Logger.LogInfo("[Head] End-of-frame restore running");
+                Log.Info("[Head] End-of-frame restore running");
             }
             if (_applied)
                 RestoreGamePose();

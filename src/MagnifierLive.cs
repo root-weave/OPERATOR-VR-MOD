@@ -301,27 +301,10 @@ public class MagnifierLive : MonoBehaviour
         try { lens = r._mr; } catch { }
         if (lens == null || !r.gameObject.activeInHierarchy)
             return;
-        var ads = false;
-        try { ads = _me != null && _me.isADS; } catch { }
-        // A flip-up magnifier is only "live" while it's actually flipped up; a fixed scope has no flip at all.
-        // (Forcing the lens on whenever ScopeFrames > 0 made a flipped-down magnifier draw - a regression.)
-        var isFlip = false;
-        var flipUp = false;
-        foreach (var f in _flips)
-        {
-            if (f == null || !(f.transform == r.transform || f.transform.IsChildOf(r.transform) || r.transform.IsChildOf(f.transform)))
-                continue;
-            isFlip = true;
-            if (f.TargetIndex != f.StowedIndex)
-                flipUp = true;
-        }
-        if (Plugin.ScopeFrames > 0 && (ads || !isFlip || flipUp))
-        {
-            LensOn(lens, r.transform, true);
-            return;
-        }
-        if (LensOn(lens, r.transform, ads) && !ads && _logs++ < 40)
-            Plugin.Logger.LogInfo($"[Scope] '{r.name}' not aimed: lens dark until you aim in");
+        // Always live: a piece of glass does not turn off when flipped or when not aimed
+        if (LensOn(lens, r.transform, true) && _logs++ < 40)
+            Plugin.Logger.LogInfo($"[Scope] '{r.name}' lens forced live (always-on behavior)");
+        return;
     }
 
     // Settled: the scope's camera turning slower than SettleSpeed degrees a second for SettleTime. Once shown it stays
@@ -414,63 +397,9 @@ public class MagnifierLive : MonoBehaviour
         var cam = sc.DualRenderCamera;
         if (cam == null || cam.targetTexture == null || !sc.gameObject.activeInHierarchy)
             return;
-        var key = cam.Pointer;
-        s_lastDrawn.TryGetValue(key, out var last);
-        if (Time.frameCount - last <= StallFrames)
-        {
-            // The game draws it (you're aimed in). (12:56-13:08 the lens was kept dark until the scope "lined up with
-            // the eye": the measured angle was 28-38Â° every aim, so it stayed black 1.5 s each time â€” the user: "it's
-            // all a mess". Taken out.) The wall slice sliding across the lens at the start of each aim (still there
-            // 13:31) is the scope's camera still swinging in with the gun. Now the lens stays dark only while that
-            // camera is turning quickly at the start of an aim, and shows as soon as it has settled
-            NearClip(cam);
-            // (Touch controllers only: with the PS5 pad the lens shows as it always did)
-            if (Plugin.TouchControls.Value && !Settled(sc, cam))
-            {
-                LensOn(sc, false);
-                return;
-            }
-            LensOn(sc, true);
-            if (_scopeDrawing.Remove(key) && _logs++ < 40)
-                Plugin.Logger.LogInfo($"[Scope] '{sc.name}': aimed in, the game draws it again");
-            return;
-        }
-        // "When the ACOG is at your side, make it black; only when you lift it to your head can you see through it"
-        // (2026-11-05, 120 Hz test: drawing it at the side cost 1.3-2.2 ms a frame). ScopeAsideFrames 0: the lens
-        // isn't drawn at all while you're not aimed in, so it shows dark, and nothing extra is drawn
-        // Aimed in but the camera isn't drawing yet (the game still on the gun's other sight until ScopeGuard switches
-        // it): the lens stays black rather than showing its last, frozen picture ("the scope froze for a second",
-        // 2026-11-06). The black lens is still drawn (only its material differs), so a scope that draws only while its
-        // lens can be seen still does
-        var ads = false;
-        try { ads = _me != null && _me.isADS; } catch { }
-        if (ads)
-        {
-            LensOn(sc, false);
-            return;
-        }
-        if (Plugin.ScopeFrames <= 0)
-        {
-            if (LensOn(sc, false) && _logs++ < 40)
-                Plugin.Logger.LogInfo($"[Scope] '{sc.name}' not aimed: lens dark until you aim in");
-            _scopeDrawing.Remove(key);
-            return;
-        }
-        LensOn(sc, true);
-        if (_scopeDrawing.Add(key) && _logs++ < 40)
-            Plugin.Logger.LogInfo($"[Scope] '{sc.name}' not aimed: its picture stopped, drawing it every " +
-                                  $"{Plugin.ScopeFrames} frame(s) (camera {(cam.enabled ? "on" : "OFF")}" +
-                                  $"{(cam.gameObject.activeInHierarchy ? "" : ", inactive")}, into {cam.targetTexture.width}x{cam.targetTexture.height})");
-        if (!cam.gameObject.activeInHierarchy)
-            return;
-        _scopeOurFrame.TryGetValue(key, out var ours);
-        if (Time.frameCount - ours < Math.Max(1, Plugin.ScopeFrames))
-            return;
-        _scopeOurFrame[key] = Time.frameCount;
-        s_ourRender = true;
-        try { cam.Render(); }
-        finally { s_ourRender = false; }
-        _drawnByUs++;
+        // Always live: a piece of glass does not turn off when flipped or when not aimed
+        if (LensOn(sc, true) && _logs++ < 40)
+            Plugin.Logger.LogInfo($"[Scope] '{sc.name}' lens forced live (always-on behavior)");
     }
 
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
@@ -481,63 +410,9 @@ public class MagnifierLive : MonoBehaviour
         if (cam == null || cam.targetTexture == null)
             return;
 
-        s_lastDrawn.TryGetValue(cam.Pointer, out var last);
-        var since = Time.frameCount - last;
-
-        // "Make the magnifier work like the ACOG" (2026-11-06, Afghanistan V2 Day): flipped up but not aimed, the game
-        // stops drawing it and drawing it ourselves gave a soft, low-resolution picture (the game's 512x512 not-aimed
-        // target) and cost ~6 fps. With ScopeAsideFrames 0 its lens is black until you aim; aimed in, the game draws
-        // its own full-resolution picture into the lens as usual. Nothing is re-pointed (that left the lens on the
-        // low-resolution picture after aiming)
-        if (Plugin.ScopeFrames <= 0)
-        {
-            var ads = false;
-            try { ads = _me != null && _me.isADS; } catch { }
-            if (since <= StallFrames)
-            {
-                LensOn(sc, true);
-                if (_drawing)
-                    Stop("aimed in");
-                return;
-            }
-            if (LensOn(sc, false) && _logs++ < 40)
-                Plugin.Logger.LogInfo($"[Magnifier] '{f.name}' up but not aimed: lens dark until you aim in");
-            _drawing = false;
-            return;
-        }
-
-        Watch(sc, cam);
-        if (since <= StallFrames)
-        {
-            if (_drawing)
-                Stop("the game draws it again");
-            return;
-        }
-
-        if (!_drawing)
-        {
-            // Ask the game first: its own switches, the scope effect and the camera itself
-            _stalls++;
-            var input = f.GetComponentInChildren<ScopeInputSetter>(true);
-            var before = $"cams {(input == null ? "-" : input.camEnabled ? "on" : "OFF")}, effect {(sc.effectActive ? "on" : "OFF")}, " +
-                         $"camera {(cam.enabled ? "on" : "OFF")}{(cam.gameObject.activeInHierarchy ? "" : " (inactive)")}, " +
-                         $"interval {sc.RenderInterval}, skip {sc.RenderSkip}, into {cam.targetTexture.width}x{cam.targetTexture.height}";
-            if (input != null && !input.camEnabled)
-                input.SetCamsEnabled();
-            if (!sc.effectActive)
-                sc.EnableEffect();
-            if (_nudges++ % 30 == 0 && _logs++ < 40)
-                Plugin.Logger.LogInfo($"[Magnifier] '{f.name}' is up but its picture stopped ({since} frames, {before}): drawing it myself");
-            _drawing = true;
-        }
-
-        // Draw it ourselves, once a frame (the same rate the game draws it while aiming)
-        if (!cam.gameObject.activeInHierarchy)
-            return;
-        s_ourRender = true;
-        try { cam.Render(); }
-        finally { s_ourRender = false; }
-        _drawnByUs++;
+        // Always live: a piece of glass does not turn off when flipped or when not aimed
+        if (LensOn(sc, true) && _logs++ < 40)
+            Plugin.Logger.LogInfo($"[Magnifier] '{f.name}' lens forced live (always-on behavior)");
     }
 
     // 2026-11-05, 90 Hz run: "as I turned my head it was still the same picture; moving more to the right it came

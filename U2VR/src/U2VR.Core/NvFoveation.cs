@@ -5,8 +5,9 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.XR;
 
-namespace OperatorVR;
+namespace U2VR.Core;
 
 /// <summary>
 /// Fixed foveated rendering through NVIDIA's variable rate shading (NVAPI, Direct3D 11). Unity's own
@@ -18,7 +19,7 @@ namespace OperatorVR;
 /// Unity's render thread the event turns VRS on with that eye's pattern (the lens centre differs per eye)
 /// or off again. Anything else (shadows, the scope camera, menus on the flat screen) is shaded as before.
 /// </summary>
-internal static unsafe class NvFoveation
+public static unsafe class NvFoveation
 {
     // ---- NVAPI ----
     private const uint IdInitialize = 0x0150e828;
@@ -49,7 +50,7 @@ internal static unsafe class NvFoveation
     private const int EventBase = 0x4F56F000; // + 0 off, + 1 left eye on, + 2 right eye on
     private static IntPtr s_callback;
 
-    internal static void Apply(Harmony harmony)
+    public static void Apply(Harmony harmony)
     {
         Patch(harmony, "StartSinglePass", nameof(Started));
         Patch(harmony, "StopSinglePass", nameof(Stopped));
@@ -62,21 +63,24 @@ internal static unsafe class NvFoveation
             var target = AccessTools.Method(typeof(XRPass), name, new[] { typeof(CommandBuffer) });
             if (target == null)
             {
-                Plugin.Logger.LogWarning($"[Foveation] XRPass.{name} not found; foveated rendering won't work");
+                Log.Warn($"[Foveation] XRPass.{name} not found; foveated rendering won't work");
                 return;
             }
             harmony.Patch(target, postfix: new HarmonyMethod(typeof(NvFoveation), postfix));
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError($"[Foveation] hooking XRPass.{name} failed: {e.GetType().Name}: {e.Message}");
+            Log.Error($"[Foveation] hooking XRPass.{name} failed: {e.GetType().Name}: {e.Message}");
         }
     }
 
     // GpuAudit switches it off for a moment to measure what it saves
-    internal static bool AuditPause;
+    public static bool AuditPause;
 
-    private static float Strength => AuditPause ? 0f : Mathf.Clamp01(Plugin.FoveatedRendering.Value);
+    /// <summary>Live foveation strength (0 off .. 1 strongest). The host installs it from its config.</summary>
+    public static Func<float> StrengthSource = () => 0f;
+
+    private static float Strength => AuditPause ? 0f : Mathf.Clamp01(StrengthSource());
 
     private static CommandBuffer FindCmd(object[] args)
     {
@@ -90,7 +94,7 @@ internal static unsafe class NvFoveation
     {
         try
         {
-            if (!OpenXRBootstrap.IsRunning || Strength <= 0f || !__instance.enabled)
+            if (!XrState.IsRunning || Strength <= 0f || !__instance.enabled)
                 return;
             var cmd = FindCmd(__args);
             if (cmd == null || !EnsureReady())
@@ -109,7 +113,7 @@ internal static unsafe class NvFoveation
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError($"[Foveation] {e.GetType().Name}: {e.Message}");
+            Log.Error($"[Foveation] {e.GetType().Name}: {e.Message}");
             s_ready = false;
         }
     }
@@ -134,7 +138,7 @@ internal static unsafe class NvFoveation
         s_logAt = now + 10f;
         if (first)
             return;
-        Plugin.Logger.LogInfo($"[Foveation] strength {Strength:0.00}: VRS on {s_onCount}x / off {s_offCount}x in the last 10 s " +
+        Log.Info($"[Foveation] strength {Strength:0.00}: VRS on {s_onCount}x / off {s_offCount}x in the last 10 s " +
                               $"(NVAPI status on {s_lastOnStatus}, off {s_lastOffStatus}; 0 = OK)");
         s_onCount = s_offCount = 0;
     }
@@ -181,13 +185,13 @@ internal static unsafe class NvFoveation
 
         if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11)
         {
-            Plugin.Logger.LogWarning($"[Foveation] needs Direct3D 11 (the game runs {SystemInfo.graphicsDeviceType}); off");
+            Log.Warn($"[Foveation] needs Direct3D 11 (the game runs {SystemInfo.graphicsDeviceType}); off");
             return false;
         }
         if (!NativeLibrary.TryLoad("nvapi64.dll", out var nvapi) ||
             !NativeLibrary.TryGetExport(nvapi, "nvapi_QueryInterface", out var qiPtr))
         {
-            Plugin.Logger.LogWarning("[Foveation] NVIDIA driver interface (nvapi64.dll) not found; off (needs an NVIDIA card)");
+            Log.Warn("[Foveation] NVIDIA driver interface (nvapi64.dll) not found; off (needs an NVIDIA card)");
             return false;
         }
         var qi = (delegate* unmanaged[Cdecl]<uint, IntPtr>)qiPtr;
@@ -197,13 +201,13 @@ internal static unsafe class NvFoveation
         s_setRates = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int>)qi(IdRSSetViewportsPixelShadingRates);
         if (init == null || s_createView == null || s_setView == null || s_setRates == null)
         {
-            Plugin.Logger.LogWarning("[Foveation] this NVIDIA driver lacks variable rate shading for D3D11; off");
+            Log.Warn("[Foveation] this NVIDIA driver lacks variable rate shading for D3D11; off");
             return false;
         }
         var st = init();
         if (st != 0)
         {
-            Plugin.Logger.LogWarning($"[Foveation] NvAPI_Initialize failed ({st}); off");
+            Log.Warn($"[Foveation] NvAPI_Initialize failed ({st}); off");
             return false;
         }
 
@@ -212,7 +216,7 @@ internal static unsafe class NvFoveation
         var tex = probe.GetNativeTexturePtr();
         if (tex == IntPtr.Zero)
         {
-            Plugin.Logger.LogWarning("[Foveation] no native texture to find the D3D11 device; off");
+            Log.Warn("[Foveation] no native texture to find the D3D11 device; off");
             return false;
         }
         IntPtr device, context;
@@ -221,7 +225,7 @@ internal static unsafe class NvFoveation
         UnityEngine.Object.Destroy(probe);
         if (device == IntPtr.Zero || context == IntPtr.Zero)
         {
-            Plugin.Logger.LogWarning("[Foveation] D3D11 device/context not found; off");
+            Log.Warn("[Foveation] D3D11 device/context not found; off");
             return false;
         }
         s_device = device;
@@ -249,7 +253,7 @@ internal static unsafe class NvFoveation
 
         s_callback = Marshal.GetFunctionPointerForDelegate(s_onRenderEvent);
         s_ready = true;
-        Plugin.Logger.LogInfo("[Foveation] NVIDIA variable rate shading ready (D3D11)");
+        Log.Info("[Foveation] NVIDIA variable rate shading ready (D3D11)");
         return true;
     }
 
@@ -295,7 +299,7 @@ internal static unsafe class NvFoveation
         }
         if (hr < 0 || texture == IntPtr.Zero)
         {
-            Plugin.Logger.LogWarning($"[Foveation] couldn't make the {w}x{h} shading-rate image (0x{hr:X8}); off");
+            Log.Warn($"[Foveation] couldn't make the {w}x{h} shading-rate image (0x{hr:X8}); off");
             s_ready = false;
             return false;
         }
@@ -307,7 +311,7 @@ internal static unsafe class NvFoveation
         ((delegate* unmanaged[Stdcall]<IntPtr, uint>)Vtbl(texture)[2])(texture); // the view keeps its own reference
         if (st != 0 || view == IntPtr.Zero)
         {
-            Plugin.Logger.LogWarning($"[Foveation] NVIDIA refused the shading-rate view (status {st}); off");
+            Log.Warn($"[Foveation] NVIDIA refused the shading-rate view (status {st}); off");
             s_ready = false;
             return false;
         }
@@ -318,7 +322,7 @@ internal static unsafe class NvFoveation
         s_viewH[eye] = height;
         s_viewStrength[eye] = s;
         s_viewCx[eye] = cx;
-        Plugin.Logger.LogInfo($"[Foveation] {(eye == 0 ? "left" : "right")} eye {width}x{height}: lens centre at " +
+        Log.Info($"[Foveation] {(eye == 0 ? "left" : "right")} eye {width}x{height}: lens centre at " +
                               $"{cx:0.000} of the width, strength {s:0.00} (full rate within {inner:0.00}, half to {half:0.00}, " +
                               $"quarter to {quarter:0.00})");
         return true;

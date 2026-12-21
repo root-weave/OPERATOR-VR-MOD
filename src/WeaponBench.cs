@@ -403,8 +403,10 @@ public class WeaponBench : MonoBehaviour
                     return;
             }
             // Flat turns the weapon only while dragging; in VR the pointer moves the mouse all the time, so
-            // it may only turn while the chosen button is held (Menus.BenchRotateButton)
-            try { _turner.canDrag = RotateHeld(); } catch { }
+            // it may only turn while the chosen button is held (Menus.BenchRotateButton). The Legacy profile
+            // leaves the game's flag alone, as 1.3.0 did: its trigger swing is UpdateBenchDrag in TouchKeys.
+            if (!ControlProfile.Legacy)
+                try { _turner.canDrag = RotateHeld(); } catch { }
             if (Time.unscaledTime >= _nextRenderers)
             {
                 _nextRenderers = Time.unscaledTime + 1f;
@@ -1304,19 +1306,23 @@ public class WeaponBench : MonoBehaviour
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
 
-    // Whether the button that lets the pointer turn the weapon is held (Menus.BenchRotateButton)
+    // Whether the button that lets the pointer turn the weapon is held (Menus.BenchRotateButton;
+    // the Legacy control profile uses the trigger, as the upstream 1.3.0 spec did)
     private static bool RotateHeld()
     {
-        var mode = Plugin.BenchRotateButton.Value;
+        var mode = ControlProfile.BenchRotateButton;
         if (string.Equals(mode, "None", StringComparison.OrdinalIgnoreCase))
             return false;
         if (string.Equals(mode, "LeftMouse", StringComparison.OrdinalIgnoreCase))
             return (GetAsyncKeyState(0x01) & 0x8000) != 0;
-        var node = string.Equals(mode, "LeftGrip", StringComparison.OrdinalIgnoreCase)
+        var trigger = string.Equals(mode, "RightTrigger", StringComparison.OrdinalIgnoreCase) ||
+                      string.Equals(mode, "LeftTrigger", StringComparison.OrdinalIgnoreCase);
+        var node = string.Equals(mode, "LeftGrip", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(mode, "LeftTrigger", StringComparison.OrdinalIgnoreCase)
             ? UnityEngine.XR.XRNode.LeftHand
             : UnityEngine.XR.XRNode.RightHand;
         var d = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
-        return d.isValid && XRFeature.Float(d.deviceId, "Grip", out var v) && v > 0.5f;
+        return d.isValid && XRFeature.Float(d.deviceId, trigger ? "Trigger" : "Grip", out var v) && v > 0.5f;
     }
 }
 

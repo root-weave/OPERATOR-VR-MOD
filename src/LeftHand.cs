@@ -915,7 +915,7 @@ public class LeftHand : MonoBehaviour
         {
             RequestGrabFront = false;
             // Toggle mode: a second press lets go instead of grabbing again
-            if (_gripped && Plugin.FrontGripToggle.Value)
+            if (_gripped && ControlProfile.FrontGripToggle)
             {
                 _gripped = false;
                 Haptics.Pulse(XRNode.LeftHand, 0.25f, 0.03f);
@@ -942,7 +942,7 @@ public class LeftHand : MonoBehaviour
         var byTrigger = Plugin.FrontGripByTrigger.Value && Plugin.TouchControls.Value && !ManualReload.PistolInHand;
         CanGrabFront = !_gripped && gripGap < 0.30f;
         // Controls.FrontGripToggle: once on, the distance never lets go (the trigger does)
-        if (_gripped && gripGap > ReleaseDistance && !Plugin.FrontGripToggle.Value)
+        if (_gripped && gripGap > ReleaseDistance && !ControlProfile.FrontGripToggle)
         {
             _gripped = false;
             Plugin.Logger.LogInfo($"[LeftHand] Let go of the gun ({gripGap:0.00} m from the grip; hand offset {local}, learnt {_posOffset})");

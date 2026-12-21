@@ -6,9 +6,9 @@ using UnityEngine;
 using UnityEngine.XR;
 using DisplayDescriptors = Il2CppSystem.Collections.Generic.List<UnityEngine.XR.XRDisplaySubsystemDescriptor>;
 using InputDescriptors = Il2CppSystem.Collections.Generic.List<UnityEngine.XR.XRInputSubsystemDescriptor>;
-using static OperatorVR.OpenXRNative;
+using static U2VR.Core.OpenXRNative;
 
-namespace OperatorVR;
+namespace U2VR.Core;
 
 /// <summary>
 /// Starts and stops OpenXR by hand, following the same steps as the package's OpenXRLoaderBase
@@ -29,12 +29,12 @@ public class OpenXRBootstrap : MonoBehaviour
     private static OpenXRBootstrap s_instance;
 
     /// <summary>True while the display subsystem is running and frames go to the headset.</summary>
-    internal static bool IsRunning => s_instance != null && s_instance._display != null && s_instance._display.running;
+    public static bool IsRunning => XrState.IsRunning;
 
     private XRDisplaySubsystem _display;
 
     /// <summary>How many render passes the XR display asks for this frame (2 in multi-pass), or -1.</summary>
-    internal static int RenderPassCount => IsRunning ? s_instance._display.GetRenderPassCount() : -1;
+    public static int RenderPassCount => IsRunning ? s_instance._display.GetRenderPassCount() : -1;
     private XRInputSubsystem _input;
     private bool _initialized;
     private bool _sessionBegun;
@@ -42,9 +42,9 @@ public class OpenXRBootstrap : MonoBehaviour
     private NativeEvent _state;
     private bool _f4Down, _f9Down;
 
-    private static void Log(string msg) => Plugin.Logger.LogInfo($"[OpenXR] {msg}");
-    private static void Warn(string msg) => Plugin.Logger.LogWarning($"[OpenXR] {msg}");
-    private static void Error(string msg) => Plugin.Logger.LogError($"[OpenXR] {msg}");
+    private static void Log(string msg) => Core.Log.Info($"[OpenXR] {msg}");
+    private static void Warn(string msg) => Core.Log.Warn($"[OpenXR] {msg}");
+    private static void Error(string msg) => Core.Log.Error($"[OpenXR] {msg}");
 
     // Auto start: once per run, this many seconds after the game is up (Steam launch option --vr, or VR.AutoStart)
     private float _autoStartAt = -1f;
@@ -56,13 +56,12 @@ public class OpenXRBootstrap : MonoBehaviour
     private bool _wasInGame;
     private float _nextPump;
 
-    // The game's loading screen and main menu scenes
-    private static readonly string[] FrontEndScenes = { "ApplicationSplashScreen", "3d Menu" };
-
+    // The game's loading screen and main menu scenes come from the host
     private static bool InFrontEnd()
     {
         var name = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name ?? "";
-        return name.Length == 0 || Array.IndexOf(FrontEndScenes, name) >= 0;
+        var scenes = XrHost.Current.FrontEndScenes;
+        return name.Length == 0 || (scenes != null && Array.IndexOf(scenes, name) >= 0);
     }
 
     private void Awake()
@@ -70,7 +69,7 @@ public class OpenXRBootstrap : MonoBehaviour
         s_instance = this;
         Log("Ready. Press F4 to start VR, F9 to stop.");
 
-        var delay = Plugin.AutoStartDelay.Value;
+        var delay = XrHost.Current.AutoStartDelay;
         var fromLaunchOption = false;
         foreach (var arg in Environment.GetCommandLineArgs())
         {
@@ -84,7 +83,7 @@ public class OpenXRBootstrap : MonoBehaviour
                 delay = seconds;
             }
         }
-        if (fromLaunchOption || Plugin.AutoStart.Value)
+        if (fromLaunchOption || XrHost.Current.AutoStart)
         {
             _autoStartAt = Time.realtimeSinceStartup + Math.Max(0f, delay);
             Log($"VR starts by itself in {delay:0} s ({(fromLaunchOption ? "launch option" : "VR.AutoStart")}); F4 starts it sooner");
@@ -142,7 +141,7 @@ public class OpenXRBootstrap : MonoBehaviour
         // Only on the way back from the game: F4 pressed on the menu itself still starts VR there
         if (IsRunning && !InFrontEnd())
             _wasInGame = true;
-        if (_initialized && _wasInGame && Plugin.PauseInMainMenu.Value && InFrontEnd())
+        if (_initialized && _wasInGame && XrHost.Current.PauseInMainMenu && InFrontEnd())
         {
             _wasInGame = false;
             Log("Back at the main menu: VR pauses so the menu can be used on the desktop; it comes back by itself in the game");
@@ -233,11 +232,11 @@ private void StartVR()
     SetCallbacks(s_callback);
 
     SetSymmetricProjection(false);
-    SetRenderMode(Plugin.StereoRenderMode.Value);
+    SetRenderMode(XrHost.Current.RenderMode);
     Log($"Render mode: {GetRenderMode()}");
 
     Log($"Depth submission was {GetDepthSubmissionMode()}");
-    SetDepthSubmissionMode(Plugin.DepthSubmission.Value);
+    SetDepthSubmissionMode(XrHost.Current.DepthSubmission);
     Log($"Depth submission now {GetDepthSubmissionMode()}");
 
     SetApplicationInfo(Application.productName, Application.version, VersionHash(Application.version), Application.unityVersion);
@@ -275,7 +274,7 @@ private void StartVR()
 
     private static void ChooseRuntime()
     {
-        var want = (Plugin.Runtime.Value ?? "").Trim();
+        var want = (XrHost.Current.Runtime ?? "").Trim();
         string json = null;
         if (want.Equals("VirtualDesktop", StringComparison.OrdinalIgnoreCase))
             json = VirtualDesktopRuntime;
@@ -337,16 +336,17 @@ private void StartVR()
 
         // Same point as the package's loader: after xrBeginSession, before input starts; once per OpenXR instance
         if (!_actionsAttached)
-            _actionsAttached = OpenXRInputSetup.Attach();
+            _actionsAttached = OpenXRInputSetup.Attach(XrHost.Current.ActionSetName, XrHost.Current.ActionSetLocalizedName);
 
         if (!_input.running)
             _input.Start();
 
         SetSuccessfullyInitialized(true);
+        XrState.IsRunning = true;
 
         // Eye images are 2688x2880 at 1.0 with this headset/runtime; the woodland managed ~27 fps rendering both
         // eyes, so render smaller and let the runtime scale up
-        _display.scaleOfAllRenderTargets = Mathf.Clamp(Plugin.RenderScale.Value, 0.3f, 1.5f);
+        _display.scaleOfAllRenderTargets = Mathf.Clamp(XrHost.Current.RenderScale, 0.3f, 1.5f);
         Log($"Render scale {_display.scaleOfAllRenderTargets:0.00}");
 
         // Foveated rendering: Unity's own switch did nothing with HDRP on D3D11 (2026-11-01); NvFoveation does it
@@ -364,6 +364,7 @@ private void StartVR()
             return;
 
         Log("Stopping...");
+        XrState.IsRunning = false;
         if (_input != null && _input.running)
             _input.Stop();
         if (_display != null && _display.running)
@@ -376,6 +377,19 @@ private void StartVR()
         PumpMessageLoop();
         Teardown();
         Log("Stopped");
+        // After leaving XR the game camera can keep the XR aspect and projection matrices: reset them
+        // (Unity's own documented fix for a distorted or black view after exiting VR)
+        try
+        {
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                cam.ResetAspect();
+                cam.ResetProjectionMatrix();
+                cam.ResetWorldToCameraMatrix();
+            }
+        }
+        catch (Exception e) { Log($"Camera reset: {e.GetType().Name}: {e.Message}"); }
         // After stopping, what the flat screen is left with (a black camera or a leftover render target
         // showed up as "the flat screen can't be seen sometimes")
         try
@@ -391,6 +405,7 @@ private void StartVR()
 
     private void Teardown()
     {
+        XrState.IsRunning = false;
         RequestExitSession();
         PumpMessageLoop();
 
@@ -429,7 +444,7 @@ private void StartVR()
     case NativeEvent.XrFocused:
         Log("Headset focused: you should now see the game in VR");
         if (s_unfocusedAt > 0 && Environment.TickCount64 - s_unfocusedAt > 3000)
-            HeadTracking.RecenterAfter(1500, $"back after {(Environment.TickCount64 - s_unfocusedAt) / 1000} s away from the game");
+            XrHost.Current.RecenterAfter(1500, $"back after {(Environment.TickCount64 - s_unfocusedAt) / 1000} s away from the game");
         s_unfocusedAt = 0;
         break; 
 	
@@ -440,7 +455,7 @@ case NativeEvent.XrIdle:
         s_unfocusedAt = Environment.TickCount64;
     break;
 case NativeEvent.XrChangedSpaceApp:
-    HeadTracking.RecenterAfter(800, "the headset reset its space (Oculus button held, or put back on)");
+    XrHost.Current.RecenterAfter(800, "the headset reset its space (Oculus button held, or put back on)");
     break;
 case NativeEvent.XrStopping:
     TryRun("session stopping", () =>
