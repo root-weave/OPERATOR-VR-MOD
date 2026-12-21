@@ -122,9 +122,9 @@ public class Plugin : BasePlugin
     {
         Logger = Log;
         // Core logging is a primitive with no host dependency: the adapter installs the writers.
-        global::U2VR.Core.Log.InfoWriter = m => Logger.LogInfo(m);
-        global::U2VR.Core.Log.WarnWriter = m => Logger.LogWarning(m);
-        global::U2VR.Core.Log.ErrorWriter = m => Logger.LogError(m);
+        global::UnframeVR.Core.Log.InfoWriter = m => Logger.LogInfo(m);
+        global::UnframeVR.Core.Log.WarnWriter = m => Logger.LogWarning(m);
+        global::UnframeVR.Core.Log.ErrorWriter = m => Logger.LogError(m);
         XrHost.Current = new OperatorXrHost();
         Logger.LogInfo($"{Name} {Version} loading");
 

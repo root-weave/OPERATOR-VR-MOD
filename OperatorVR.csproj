@@ -25,13 +25,16 @@
   <ItemGroup>
     <Compile Remove="decompiled\**" />
 	<Compile Remove="decompiled2\**" />
-    <!-- the U2VR framework tree is its own solution -->
-    <Compile Remove="U2VR\**" />
+    <!-- the UnframeVR framework tree is its own repository -->
   </ItemGroup>
 
-  <!-- The reusable framework core (game-agnostic). -->
+  <!-- The reusable framework core (game-agnostic), in its own repository. -->
+  <PropertyGroup>
+    <UnframeVRDir Condition="'$(UnframeVRDir)' == '' and '$(UNFRAMEVR_DIR)' != ''">$(UNFRAMEVR_DIR)</UnframeVRDir>
+    <UnframeVRDir Condition="'$(UnframeVRDir)' == ''">$(MSBuildThisFileDirectory)..\UnframeVR</UnframeVRDir>
+  </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="U2VR\src\U2VR.Core\U2VR.Core.csproj" />
+    <ProjectReference Include="$(UnframeVRDir)\src\UnframeVR.Core\UnframeVR.Core.csproj" AdditionalProperties="GameDir=$(GameDir)" />
   </ItemGroup>
 
   <!-- BepInEx 6 IL2CPP runtime -->
@@ -81,7 +84,7 @@
   <Target Name="InstallPlugin" AfterTargets="Build" Condition="'$(SkipInstall)' != 'true'">
     <MakeDir Directories="$(PluginInstallDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginInstallDir)" />
-    <Copy SourceFiles="$(OutDir)U2VR.Core.dll" DestinationFolder="$(PluginInstallDir)" Condition="Exists('$(OutDir)U2VR.Core.dll')" />
+    <Copy SourceFiles="$(OutDir)UnframeVR.Core.dll" DestinationFolder="$(PluginInstallDir)" Condition="Exists('$(OutDir)UnframeVR.Core.dll')" />
     <Message Importance="high" Text="Installed $(TargetFileName) to $(PluginInstallDir)" />
   </Target>
 

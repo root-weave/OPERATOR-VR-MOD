@@ -15,7 +15,7 @@ the milestones, and the index for the next release.
 | 12/18/2026 | fork of 1.3/1.4 | start on Unity 6.7 | baseline |
 | 12/19/2026 | 1.5.0 | injection fix, V10 bench UI, laptop hybrid, controls, tooling | baseline |
 | 12/20/2026 | 1.6.0 (proposed) | immersive NVG (solved mount, lens holding, ECOTI) | current |
-| 12/21/2026 | U2VR 0.1 | Core extraction: primitives, OpenXR session, head pose, foveation, pass log | in progress |
+| 12/21/2026 | UnframeVR 0.1 | Core extracted to its own repo (UnframeVR); OPERATOR is its first adapter | in progress |
 
 ## Next release (1.6.0) - table of contents
 - [ ] README: rewrite the NVG changelog (the "Dummy overlay" lines are stale)

@@ -1,5 +1,5 @@
 using UnityEngine;
-using U2VR.Core;
+using UnframeVR.Core;
 
 namespace OperatorVR;
 

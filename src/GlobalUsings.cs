@@ -1,1 +1,1 @@
-global using U2VR.Core;
+global using UnframeVR.Core;

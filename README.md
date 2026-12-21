@@ -1,6 +1,10 @@
 ﻿OPERATOR VR MOD v1.6.0
 ======================
 
+An adapter of UnframeVR, the reusable VR framework for Unity IL2CPP HDRP games
+(the framework lives in its own repository, ../UnframeVR). This mod keeps its own
+name, history, version line and BepInEx plugin identity.
+
 Play OPERATOR (Steam) in PC VR. Built and tested with a Meta Quest 3 through
 Virtual Desktop, played with Touch motion controllers or a PS5 DualSense pad.
 
