@@ -42,6 +42,8 @@ if (-not $GameDir -or -not (Test-Path (Join-Path $GameDir "OPERATOR_Data"))) {
 }
 $GameDir     = (Resolve-Path $GameDir).Path
 $GamePlugins = Join-Path $GameDir "BepInEx\plugins\OperatorVR"
+# The framework used to ship as U2VR.Core next to this plugin. Two copies would inject twice.
+$StaleCore   = Join-Path $GamePlugins "U2VR.Core.dll"
 $Managed     = Join-Path $GameDir "OPERATOR_Data\Managed"
 $OutDir      = "bin\Release\net6.0"
 $Redist      = Join-Path $PSScriptRoot "redist"
@@ -63,6 +65,7 @@ if (!(Test-Path $dll)) { Write-Host "Build output missing: $dll" -ForegroundColo
 # 2. Deploy to the game
 Write-Host "Deploying to the game..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $GamePlugins | Out-Null
+if (Test-Path $StaleCore) { Remove-Item $StaleCore -Force; Write-Host "Removed stale U2VR.Core.dll" -ForegroundColor Yellow }
 Copy-Item $dll $GamePlugins -Force
 foreach ($name in @("Unity.XR.Management.dll", "Unity.XR.OpenXR.dll", "Unity.XR.CoreUtils.dll")) {
     $src = Join-Path $Managed $name
