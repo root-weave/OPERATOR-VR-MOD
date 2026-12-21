@@ -1,4 +1,4 @@
-﻿OPERATOR VR MOD v1.5.0
+﻿OPERATOR VR MOD v1.6.0
 ======================
 
 Play OPERATOR (Steam) in PC VR. Built and tested with a Meta Quest 3 through
@@ -260,6 +260,19 @@ Licence:
   MIT for this mod's own code. See LICENSE.
   BepInEx is LGPL-2.1 (see BepInEx-LICENSE.txt).
 
+Changelog (v1.6.0):
+  - In progress: immersive NVG polish (3-tube panels, ECOTI seam, IR device visibility)
+  - NVG reticles: holosight / collimator reticles are visible again in NVG
+    (only the reticle renderers move layers - the IR layer stays hidden from
+    the naked eye)
+  - Magnifier: no longer draws its lens while flipped down
+  - stopVR: the camera's culling mask is restored exactly (it used to keep the
+    VR menu bits)
+  - ATAK handed back to the game - it works natively, the mod no longer manages
+    its canvases or housing
+  - Engineering: PRINCIPLES.md (the charter), UI-CONTRACT.md, system dossiers
+    (systems\), and docs-check running in every build
+
 Changelog (v1.5.0):
   - Works with the Unity 6.7 game patch: BepInEx be.794 plus LibCpp2IL built
     from Cpp2IL PR #636 (IL2CPP metadata v112)
@@ -293,6 +306,7 @@ Changelog (v1.4.0):
     custom HDRP passes (NvgLensStencilCustomPass, IR OBJECTS) that don't
     support stereo rendering. Fix requires a custom stereo-aware IR
     render pass fed to the lens shader. See NightVision.cs for context.
+
 
 
 

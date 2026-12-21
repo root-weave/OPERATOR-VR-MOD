@@ -11,7 +11,7 @@ public class Plugin : BasePlugin
 {
     public const string Guid = "com.operatorvr.mod";
     public const string Name = "OperatorVR";
-    public const string Version = "1.5.0";
+    public const string Version = "1.6.0";
 
     internal static ManualLogSource Logger;
     internal static ConfigEntry<OpenXRNative.RenderMode> StereoRenderMode;
@@ -909,6 +909,7 @@ public class Plugin : BasePlugin
     /// <summary>Touch controller mappings in use: Controls.TouchControls on, and not forced to keyboard/mouse.</summary>
     internal static bool TouchActive => TouchControls.Value && !ForceKeyboardMouse.Value;
 }
+
 
 
 

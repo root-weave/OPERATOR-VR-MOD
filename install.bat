@@ -1,5 +1,5 @@
-@echo off
-echo OPERATOR VR MOD v1.5.0 - Installer
+﻿@echo off
+echo OPERATOR VR MOD v1.6.0 - Installer
 echo.
 set /p GAME=Enter your OPERATOR game path (or press Enter for the default Steam location):
 if "%GAME%"=="" set GAME=%ProgramFiles(x86)%\Steam\steamapps\common\OPERATOR
@@ -26,3 +26,4 @@ echo.
 echo Install complete.
 echo Launch OPERATOR with --vr for VR, or normally for flat screen.
 pause
+

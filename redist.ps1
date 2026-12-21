@@ -14,7 +14,7 @@ $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
 # Release version (also used for the zip name)
-$Version = "1.5.0"
+$Version = "1.6.0"
 
 function Find-OperatorGame {
     if ($GameDir) { return $GameDir }
@@ -92,4 +92,5 @@ $size = [math]::Round((Get-Item $Zip).Length / 1MB, 1)
 Write-Host "Done." -ForegroundColor Green
 Write-Host "  Game: $GameDir"
 Write-Host "  Zip:  $Zip ($size MB)"
+
 
