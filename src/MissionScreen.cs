@@ -473,6 +473,11 @@ public class MissionScreen : MonoBehaviour
         if (self == null || !Showing || !self._haveWindow || canvas == null)
             return false;
         var infil = canvas.transform.Find("Select Infil");
+        if (infil != null && infil.gameObject.activeInHierarchy && Plugin.InfilAsPanel.Value)
+        {
+            // The infil map floats as its own panel, like the laptop screen (Menus.InfilAsPanel)
+            return false;
+        }
         if (infil == null || !infil.gameObject.activeInHierarchy)
         {
             // The health / map tabs (the HUD canvas with HealthUI) open with the infil map and showed over it

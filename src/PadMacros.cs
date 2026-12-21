@@ -633,7 +633,7 @@ public class PadMacros : MonoBehaviour
             // With the Touch controllers, aiming or not (2026-11-11, the user: left thumbrest + right stick up zooms
             // in, the same again zooms out, as it flips a separate magnifier). With the PS5 pad it stays as it was: not
             // aiming, D-pad up is the game's own sight switch
-            if (!Plugin.TouchControls.Value && !_zoomMe.isADS)
+            if (!Plugin.TouchActive && !_zoomMe.isADS)
                 return true;
             s.zoomToggled = !s.zoomToggled;
             Plugin.Logger.LogInfo($"[Pad] Scope zoom on '{s.transform.parent?.name}' switched {(s.zoomToggled ? "in" : "out")} (D-pad up, aiming {_zoomMe.isADS})");
@@ -704,7 +704,7 @@ public class PadMacros : MonoBehaviour
             // while aiming)
             if (!HasZoomSwitch((Weapon)w))
                 return true;
-            if (!Plugin.TouchControls.Value)
+            if (!Plugin.TouchActive)
             {
                 var aiming = false;
                 try { aiming = __instance.playerNetworking != null && __instance.playerNetworking.isADS; } catch { }
@@ -832,4 +832,5 @@ public class PadMacros : MonoBehaviour
         return name.Length == 1 && char.IsLetterOrDigit(name[0]) ? name[0] : 0;
     }
 }
+
 

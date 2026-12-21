@@ -120,7 +120,7 @@ public class EyeCapture : MonoBehaviour
                             rt = o.TryCast<RenderTexture>();
                             break;
                         }
-                    var name = $"{stamp}_{Safe(scene)}_{why}_{eye}{index++}.png";
+                    var name = $"{stamp}_{Safe(scene)}_{why}_{eye}{index++}_{Tag()}.png";
                     if (rt == null)
                     {
                         Plugin.Logger.LogInfo($"[Eyes] {eye} texture {id} not found");
@@ -235,6 +235,25 @@ public class EyeCapture : MonoBehaviour
             RenderTexture.active = small;
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            // The eye texture comes top-down on D3D while PNG rows are written bottom-up, so the raw
+            // readback is upside down there (the mission screen's text in the captures). Flip it back.
+            var flip = Plugin.EyeCaptureFlip.Value;
+            var doFlip = string.Equals(flip, "Vertical", StringComparison.OrdinalIgnoreCase) ||
+                         (string.Equals(flip, "Auto", StringComparison.OrdinalIgnoreCase) && SystemInfo.graphicsUVStartsAtTop);
+            if (doFlip)
+            {
+                var rows = tex.GetPixels();
+                for (var y = 0; y < h / 2; y++)
+                    for (var x = 0; x < w; x++)
+                    {
+                        var a = y * w + x;
+                        var b = (h - 1 - y) * w + x;
+                        var tmp = rows[a];
+                        rows[a] = rows[b];
+                        rows[b] = tmp;
+                    }
+                tex.SetPixels(rows);
+            }
             tex.Apply();
             byte[] png = ImageConversion.EncodeToPNG(tex);
             File.WriteAllBytes(path, png);
@@ -245,6 +264,27 @@ public class EyeCapture : MonoBehaviour
             RenderTexture.active = prev;
             RenderTexture.ReleaseTemporary(small);
         }
+    }
+
+    // Short state tag in the filename: goggles on/off + what the pointer is driving at that moment
+    private static string Tag()
+    {
+        var nvg = "nv?";
+        try
+        {
+            foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppType.Of<PlayerNetworking>(), FindObjectsSortMode.None))
+            {
+                var p = o.TryCast<PlayerNetworking>();
+                if (p != null && p.gameObject.name.Contains("MyPlayer"))
+                {
+                    nvg = p.nvgsOn ? "nvg" : "nonvg";
+                    break;
+                }
+            }
+        }
+        catch { }
+        var target = VRPointer.Target;
+        return $"{nvg}_{(target != null ? Safe(target.name) : "none")}";
     }
 
     private static string Safe(string s)

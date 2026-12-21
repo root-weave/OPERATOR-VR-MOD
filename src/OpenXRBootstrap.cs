@@ -376,6 +376,17 @@ private void StartVR()
         PumpMessageLoop();
         Teardown();
         Log("Stopped");
+        // After stopping, what the flat screen is left with (a black camera or a leftover render target
+        // showed up as "the flat screen can't be seen sometimes")
+        try
+        {
+            var cam = Camera.main;
+            Log($"Flat state: camera '{(cam == null ? "-" : cam.name)}' enabled={(cam != null && cam.enabled)} " +
+                $"target='{(cam == null || cam.targetTexture == null ? "-" : cam.targetTexture.name)}' " +
+                $"stereo={(cam != null && cam.stereoEnabled)} mask=0x{(cam == null ? 0 : cam.cullingMask):X} " +
+                $"cursor={Cursor.lockState} {(Cursor.visible ? "visible" : "hidden")}");
+        }
+        catch (Exception e) { Log($"Flat state unreadable: {e.GetType().Name}: {e.Message}"); }
     }
 
     private void Teardown()

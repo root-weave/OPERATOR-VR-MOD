@@ -113,7 +113,7 @@ public class TouchKeys : MonoBehaviour
     private void Update()
     {
         using var __t = ModTime.Measure("TouchKeys");
-        var run = OpenXRBootstrap.IsRunning && Plugin.TouchControls.Value;
+        var run = OpenXRBootstrap.IsRunning && Plugin.TouchActive;
         if (!run)
         {
             ReleaseAll();
@@ -244,6 +244,7 @@ public class TouchKeys : MonoBehaviour
                 Plugin.Logger.LogInfo("[Touch] Left/right hand aim back on");
             }
             var handYaw = Plugin.HandAimYaw.Value && !_yawFailed && right.isValid && HeadTracking.TryGetGameAim(out _, out gameYawNow);
+            var snapMode = string.Equals(Plugin.RightStickMode.Value, "Snap", StringComparison.OrdinalIgnoreCase);
             if (handYaw)
             {
                 // The view gets its own yaw, turned only by the stick; the game's yaw (and the gun) follows the hand
@@ -253,7 +254,12 @@ public class TouchKeys : MonoBehaviour
                     _viewYawSet = true;
                 }
                 if (VRPointer.Target == null)
-                    _viewYaw += curve.x * Plugin.TouchTurnDegrees.Value * Time.unscaledDeltaTime;
+                {
+                    if (snapMode)
+                        _viewYaw += SnapTurn(curve) * Plugin.TouchTurnDegrees.Value;
+                    else
+                        _viewYaw += curve.x * Plugin.TouchTurnDegrees.Value * Time.unscaledDeltaTime;
+                }
                 HeadTracking.SetViewYaw(_viewYaw);
             }
             else
@@ -264,9 +270,20 @@ public class TouchKeys : MonoBehaviour
             if (VRPointer.Target == null)
             {
                 if (!handYaw)
-                    move.x += curve.x * Plugin.TouchTurnSpeed.Value * Time.unscaledDeltaTime;
+                {
+                    if (snapMode)
+                    {
+                        var sn = SnapTurn(curve);
+                        if (sn != 0)
+                            move.x += sn * Plugin.TouchTurnSpeed.Value * 0.1f;
+                    }
+                    else
+                        move.x += curve.x * Plugin.TouchTurnSpeed.Value * Time.unscaledDeltaTime;
+                }
                 move.y -= curve.y * Plugin.TouchLookUpDown.Value * Plugin.TouchTurnSpeed.Value * Time.unscaledDeltaTime;
-                move += HandAimCorrection(right, Plugin.HandAimPitch.Value, handYaw);
+                // While the goggles are worn the view stays locked to the head (no aim pitch into the camera)
+                var aimPitch = Plugin.HandAimPitch.Value && !(Plugin.AimPitchLockWithNvg.Value && NightVision.Worn);
+                move += HandAimCorrection(right, aimPitch, handYaw);
             }
             else if (_lookToInteract)
             {
@@ -1052,6 +1069,19 @@ public class TouchKeys : MonoBehaviour
         return Vector3.Slerp(handDir, stockAim, _stockBlend).normalized;
     }
 
+    // Snap turning (Controls.RightStickMode = Snap): one step per stick push, reset near the centre
+    private int _snapDir;
+
+    private int SnapTurn(Vector2 curve)
+    {
+        if (Mathf.Abs(curve.x) < 0.3f) { _snapDir = 0; return 0; }
+        if (Mathf.Abs(curve.x) < 0.7f) return 0;
+        var dir = curve.x > 0f ? 1 : -1;
+        if (_snapDir == dir) return 0;
+        _snapDir = dir;
+        return dir;
+    }
+
     private static Vector2 Stick(UnityEngine.XR.InputDevice d) =>
         d.isValid && XRFeature.Vector2(d.deviceId, "Primary2DAxis", out var v) ? v : Vector2.zero;
 
@@ -1117,8 +1147,9 @@ public class TouchKeys : MonoBehaviour
             return s_trigResult;
         s_trigFrame = Time.frameCount;
         // (Only with the hand near the front grip: away from the gun the left trigger aims as normal)
-        if (down && !s_trigWas && Plugin.TouchControls.Value && Plugin.FreeLeftHand.Value && !LeftHand.Gripped &&
-            LeftHand.CanGrabFront && !ManualReload.HoldingMagazine)
+        if (down && !s_trigWas && Plugin.TouchActive && Plugin.FreeLeftHand.Value &&
+            (LeftHand.CanGrabFront || (LeftHand.Gripped && Plugin.FrontGripToggle.Value)) &&
+            !ManualReload.HoldingMagazine)
         {
             s_trigGrabbing = true;
             LeftHand.RequestGrabFront = true;
@@ -1851,4 +1882,7 @@ public class TouchKeys : MonoBehaviour
         };
     }
 }
+
+
+
 

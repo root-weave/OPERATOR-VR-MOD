@@ -17,3 +17,6 @@ dumps/
 # Local build output
 redist/
 dist/
+
+# Engineering journal (logs and digests)
+journal/

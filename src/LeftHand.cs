@@ -914,15 +914,25 @@ public class LeftHand : MonoBehaviour
         if (RequestGrabFront)
         {
             RequestGrabFront = false;
-            var want = Quaternion.Inverse(aimRot) * (gamePos - RightPos()) - local;
-            var was = Vector3.Distance(freePos, gamePos);
-            _posOffset = Vector3.ClampMagnitude(want, 0.15f);
-            freePos = RightPos() + aimRot * (local + _posOffset);
-            if (!_gripped)
+            // Toggle mode: a second press lets go instead of grabbing again
+            if (_gripped && Plugin.FrontGripToggle.Value)
             {
-                _gripped = true;
-                Haptics.Pulse(XRNode.LeftHand, 0.5f, 0.05f);
-                Plugin.Logger.LogInfo($"[LeftHand] Left trigger: hand put on the front grip ({was:0.00} m from it)");
+                _gripped = false;
+                Haptics.Pulse(XRNode.LeftHand, 0.25f, 0.03f);
+                Plugin.Logger.LogInfo("[LeftHand] Left trigger: let go of the front grip (toggle)");
+            }
+            else
+            {
+                var want = Quaternion.Inverse(aimRot) * (gamePos - RightPos()) - local;
+                var was = Vector3.Distance(freePos, gamePos);
+                _posOffset = Vector3.ClampMagnitude(want, 0.15f);
+                freePos = RightPos() + aimRot * (local + _posOffset);
+                if (!_gripped)
+                {
+                    _gripped = true;
+                    Haptics.Pulse(XRNode.LeftHand, 0.5f, 0.05f);
+                    Plugin.Logger.LogInfo($"[LeftHand] Left trigger: hand put on the front grip ({was:0.00} m from it)");
+                }
             }
         }
         var gripGap = Vector3.Distance(freePos, gamePos);
@@ -931,7 +941,8 @@ public class LeftHand : MonoBehaviour
         // the hand brought near it (within 30 cm)
         var byTrigger = Plugin.FrontGripByTrigger.Value && Plugin.TouchControls.Value && !ManualReload.PistolInHand;
         CanGrabFront = !_gripped && gripGap < 0.30f;
-        if (_gripped && gripGap > ReleaseDistance)
+        // Controls.FrontGripToggle: once on, the distance never lets go (the trigger does)
+        if (_gripped && gripGap > ReleaseDistance && !Plugin.FrontGripToggle.Value)
         {
             _gripped = false;
             Plugin.Logger.LogInfo($"[LeftHand] Let go of the gun ({gripGap:0.00} m from the grip; hand offset {local}, learnt {_posOffset})");

@@ -102,6 +102,8 @@ public class VRMenus : MonoBehaviour
         }
     }
     private int _maskLogs;
+    private int _maskBefore;
+    private bool _maskSaved;
     // F7 steps through these (metres); small rooms like character customisation put walls closer than 1.5 m
     private static readonly float[] DistanceSteps = { 1.5f, 1.0f, 0.6f };
     // Menus.Width applies at this distance; closer menus shrink so they look the same size
@@ -189,6 +191,7 @@ public class VRMenus : MonoBehaviour
         try { LogSlotMarkerState(); } catch { }
         try { LogPlacementRig(); } catch { }
         try { LogEscMenus(); } catch { }
+        try { HudText(); } catch { }
         var running = OpenXRBootstrap.IsRunning;
         if (!running)
         {
@@ -227,6 +230,90 @@ public class VRMenus : MonoBehaviour
     // reference for what a visible attach bubble looks like (position, size, cull, alpha, layer)
     private float _nextMarkerStateLog;
     private readonly Dictionary<IntPtr, string> _markerStates = new();
+
+    // ---- HUD text: find the overlay text once, then show the configured fields ----
+    private TMPro.TextMeshProUGUI _hudText;
+    private bool _hudSearched;
+    private float _nextHudScan;
+    private string _hudLast = "";
+
+    private void HudText()
+    {
+        if (Time.unscaledTime < _nextHudScan)
+            return;
+        _nextHudScan = Time.unscaledTime + 2f;
+        if (!_hudSearched)
+        {
+            _hudSearched = true;
+            foreach (var t in UnityEngine.Object.FindObjectsOfType<TMPro.TextMeshProUGUI>())
+            {
+                if (t == null || t.text == null || t.text.IndexOf("BepInEx", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                _hudText = t;
+                Plugin.Logger.LogInfo($"[Hud] Text overlay found: '{LaptopDiagnostics.Path(t.transform)}' showing '{t.text}'");
+                break;
+            }
+            if (_hudText == null)
+                Plugin.Logger.LogInfo("[Hud] No overlay text containing 'BepInEx' found (yet)");
+        }
+        if (_hudText == null)
+            return;
+        var mode = (Plugin.HudTextMode.Value ?? "Gameplay").Trim();
+        var text = string.Equals(mode, "Off", StringComparison.OrdinalIgnoreCase)
+            ? ""
+            : ComposeHud(string.Equals(mode, "Diagnostic", StringComparison.OrdinalIgnoreCase)
+                ? Plugin.HudDiagnosticFields.Value
+                : Plugin.HudGameplayFields.Value);
+        if (text != _hudLast)
+        {
+            _hudLast = text;
+            _hudText.text = text;
+        }
+    }
+
+    private static string ComposeHud(string fields)
+    {
+        if (string.IsNullOrEmpty(fields))
+            return "";
+        var sb = new System.Text.StringBuilder();
+        foreach (var raw in fields.Split(','))
+        {
+            var f = raw.Trim().ToLowerInvariant();
+            string v = null;
+            switch (f)
+            {
+                case "gun":
+                    var me = LocalPlayer.Get();
+                    var w = me != null ? me.c_activeWeapon : null;
+                    v = w != null ? w.name.Replace("(Clone)", "") : "no gun";
+                    break;
+                case "target":
+                    var t = VRPointer.Target;
+                    v = t != null ? t.name : "no target";
+                    break;
+                case "grip":
+                    v = VRControllers.GripSummary;
+                    break;
+                case "fps":
+                    v = $"{1f / Mathf.Max(1e-4f, Time.unscaledDeltaTime):0} fps";
+                    break;
+                case "eye":
+                    var cam = Camera.main;
+                    v = cam != null ? $"eye {cam.transform.position}" : null;
+                    break;
+                case "firemode":
+                case "grenades":
+                    // Not wired yet: the game's fields for these are read elsewhere (StatusHud / MagCount)
+                    break;
+            }
+            if (v == null)
+                continue;
+            if (sb.Length > 0)
+                sb.Append("   ");
+            sb.Append(v);
+        }
+        return sb.ToString();
+    }
 
     // V10 placement rig telemetry: the camera it projects through, the canvas it shows and its screen-space
     // knobs - logged in flat and VR alike when they change (Diagnostics only)
@@ -315,6 +402,47 @@ public class VRMenus : MonoBehaviour
             _markerStates[c.Pointer] = state;
             Plugin.Logger.LogInfo($"[Menus] SlotMarker state '{LaptopDiagnostics.Path(c.transform)}': {state}{sb}");
         }
+        // Family signature: active/total and world-size range, so flat and VR numbers accumulate
+        // comparably in the journal over time
+        var families = Family("AttachmentControls", Il2CppType.Of<AttachmentSystem.Weapons.AttachmentControls>()) +
+                       Family("GearUiControl", Il2CppType.Of<AttachmentSystem.Characters.GearUiControl>());
+        if (families.Length > 0 && families != _lastFamilyState)
+        {
+            _lastFamilyState = families;
+            Plugin.Logger.LogInfo($"[Menus] Box families:{families}");
+        }
+    }
+
+    private string _lastFamilyState = "";
+
+    private static string Family(string label, Il2CppSystem.Type type)
+    {
+        var total = 0;
+        var active = 0;
+        var min = float.MaxValue;
+        var max = 0f;
+        foreach (var o in UnityEngine.Object.FindObjectsByType(type, FindObjectsSortMode.None))
+        {
+            var comp = o.TryCast<Component>();
+            if (comp == null)
+                continue;
+            total++;
+            if (!comp.gameObject.activeInHierarchy)
+                continue;
+            active++;
+            var rt = comp.transform.TryCast<RectTransform>();
+            var w = rt != null ? rt.rect.width * rt.lossyScale.x : 0f;
+            if (w > 1e-7f)
+            {
+                min = Mathf.Min(min, w);
+                max = Mathf.Max(max, w);
+            }
+        }
+        if (total == 0)
+            return "";
+        if (min == float.MaxValue)
+            min = 0f;
+        return $" {label}={active}/{total} w[{min:0.000}..{max:0.000}]";
     }
 
     // Canvases already looked at and left alone (nested, world-space, or under a camera): skipped without asking the    // game about each one four times a second. Forgotten every 10 s, in case the game switches one to overlay
@@ -449,6 +577,16 @@ public class VRMenus : MonoBehaviour
                     s.Canvas.renderMode = RenderMode.WorldSpace;
                     Plugin.Logger.LogInfo("[Menus] 'ModPlacementCanvas' put back to WorldSpace");
                 }
+                // Head anchor (default): the panel follows your view, so the game camera and the panel
+                // move together and moving never shifts the alignment. Bench = stay pinned over the table.
+                if (!string.Equals(Plugin.BenchPanelAnchor.Value, "Bench", StringComparison.OrdinalIgnoreCase))
+                {
+                    var anchorD = distance - SortRank(s.Canvas.sortingOrder) * 0.005f;
+                    var anchorScale = width * BenchScreenBoost(s.Canvas) * TabScreenScale(s.Canvas, tabOpen) / pixelsWide;
+                    t.SetPositionAndRotation(ct.position + forward * anchorD, bodyYaw);
+                    t.localScale = new Vector3(anchorScale, anchorScale, anchorScale);
+                    continue;
+                }
                 Canvas page = null;
                 foreach (var v in _converted.Values)
                     if (v.Canvas != null && v.Canvas.Pointer == s_currentBench)
@@ -544,6 +682,13 @@ public class VRMenus : MonoBehaviour
             // The game may reset the mask every frame; don't flood the log
             if (_maskLogs++ < 10)
                 Plugin.Logger.LogInfo($"[Menus] Camera wasn't drawing the menu layers (mask 0x{cam.cullingMask:X}); adding 0x{neededLayers:X}");
+            // Snapshot once and put it back at stop: the game does NOT always set the whole mask again
+            // (the stop log showed 0xDB441FF7, with our bits still in it)
+            if (!_maskSaved)
+            {
+                _maskSaved = true;
+                _maskBefore = cam.cullingMask;
+            }
             cam.cullingMask |= neededLayers;
         }
     }
@@ -679,6 +824,14 @@ public class VRMenus : MonoBehaviour
 
     private void RestoreAll()
     {
+        // The camera mask exactly as it was before we touched it (the game doesn't always reset it)
+        if (_maskSaved)
+        {
+            _maskSaved = false;
+            var cam = Camera.main;
+            if (cam != null)
+                cam.cullingMask = _maskBefore;
+        }
         foreach (var s in _converted.Values)
         {
             if (s.Canvas == null)
@@ -702,6 +855,7 @@ public class VRMenus : MonoBehaviour
         _converted.Clear();
     }
 }
+
 
 
 

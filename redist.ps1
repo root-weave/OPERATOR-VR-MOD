@@ -81,7 +81,7 @@ foreach ($name in @("UnityOpenXR.dll", "openxr_loader.dll")) {
 }
 
 # Scripts, docs, licenses
-foreach ($name in @("install.bat", "uninstall.bat", "README.md", "LICENSE", "BepInEx-LICENSE.txt")) {
+foreach ($name in @("install.bat", "uninstall.bat", "README.md", "SETTINGS.md", "LICENSE", "BepInEx-LICENSE.txt")) {
     $src = Join-Path $PSScriptRoot $name
     if (Test-Path $src) { Copy-Item $src $ZipDir -Force }
 }
@@ -92,3 +92,4 @@ $size = [math]::Round((Get-Item $Zip).Length / 1MB, 1)
 Write-Host "Done." -ForegroundColor Green
 Write-Host "  Game: $GameDir"
 Write-Host "  Zip:  $Zip ($size MB)"
+

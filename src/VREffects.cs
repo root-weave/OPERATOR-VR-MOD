@@ -258,6 +258,10 @@ public class VREffects : MonoBehaviour
         {
             var all = new List<FrameSettingsField>(off);
             all.AddRange(UnusedInScope);
+            // HTrace AO on the scope camera needs motion vectors: without them it logs an error every
+            // frame (the log had it 6000 times). Keep them for scope cameras only.
+            all.Remove(FrameSettingsField.MotionVectors);
+            all.Remove(FrameSettingsField.ObjectMotionVectors);
             off = all.ToArray();
         }
         // Rendering.NoHaze (the user's pick from the look preview, 2026-11-10: "no haze"): the fog / atmosphere pass

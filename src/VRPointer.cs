@@ -31,6 +31,9 @@ public class VRPointer : MonoBehaviour
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private void Awake() => s_instance = this;
     private IntPtr _sizedFor, _sizeLogged;
+    private bool _cursorStateSaved;
+    private CursorLockMode _savedLock;
+    private bool _savedVisible;
     private float _arrowScale = 1f;
     // Original event cameras of canvases we took over, keyed by native pointer
     private readonly Dictionary<IntPtr, (Canvas canvas, Camera cam)> _origCams = new();
@@ -43,17 +46,11 @@ public class VRPointer : MonoBehaviour
 
     private bool _modPressWas;
     private int _modPressLogs;
-    private int _lastMarkerCount = -1;
-    private IntPtr _markersFor;
-    private float _nextMarkerScan;
-    private readonly List<Transform> _markers = new();
-    private readonly List<Transform> _layTargets = new();
     private Canvas _modCanvas;
     private float _nextModProbe;
+    private readonly HashSet<IntPtr> _overlayLogged = new();
     private static bool s_eyeMode;
     private bool _eyeModeLogged;
-    private AttachmentBench _bench;
-    private string _lastSpace = "";
 
     // The camera the current target's raycasts (and cursor) go through
     private Camera _targetEventCam;
@@ -96,14 +93,18 @@ public class VRPointer : MonoBehaviour
             {
                 RestoreRaycasters();
                 _cursorCanvas.gameObject.SetActive(false);
+                ReleaseCursor();
+                s_boxRestore.Release();
                 return;
             }
+            if (!_target.name.Contains("ModPlacement"))
+                s_boxRestore.Release();
+            KeepCursorFree();
 
             FrameTarget(_target);
             PlaceCursor(_target);
             SetRigCamera(_target);
             LogModPress(_target);
-            FixModMarkers(_target);
             MagManagerBack(_target);
             if (Plugin.Diagnostics.Value) LogBenchDrag(_target);
         }
@@ -427,183 +428,6 @@ public class VRPointer : MonoBehaviour
         }
     }
 
-    // The mod screen is a full-screen overlay UI: the game writes Camera.main.WorldToScreenPoint(...) into world
-    // positions for the attach bubbles, the mod buttons and the held mod, which is only correct while the canvas
-    // IS the screen. On our floating panel those values are metres away. Each such object is put at the same
-    // FRACTION of the panel as it has of the screen - the flat layout, drawn on the panel - so everything stays
-    // laid out as on a monitor. Pooled SlotMarker rings are also enlarged and brightened.
-    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
-    private void FixModMarkers(Canvas target)
-    {
-        if (!Plugin.BenchLegacyRemap.Value)
-            return;
-        if (target == null || !target.name.Contains("ModPlacement"))
-            return;
-        if (_markersFor != target.Pointer || Time.unscaledTime >= _nextMarkerScan)
-        {
-            _nextMarkerScan = Time.unscaledTime + 2f;
-            _markersFor = target.Pointer;
-            _markers.Clear();
-            // The whole mod placement system, not just the canvas: the held mod and the button boxes can be
-            // siblings of the canvas
-            var root = target.transform;
-            for (var t = root.parent; t != null; t = t.parent)
-                if (t.name.Contains("ModPlacementSystem"))
-                {
-                    root = t;
-                    break;
-                }
-            foreach (var tr in root.GetComponentsInChildren<Transform>(true))
-            {
-                if (tr != null)
-                    _markers.Add(tr);
-                if (_markers.Count >= 3000)
-                    break;
-            }
-            // Keep the ones parked off the panel (the screen-coordinate signature) for the per-frame pass:
-            // checking thousands of transforms every frame was a big frame cost. Entries stay while alive
-            // (a remapped object sits on the panel at the scan instant but the game parks it again next frame).
-            var keep = new List<Transform>();
-            foreach (var tr in _layTargets)
-                if (tr != null)
-                    keep.Add(tr);
-            _layTargets.Clear();
-            _layTargets.AddRange(keep);
-            var panelForScan = target.GetComponent<RectTransform>();
-            foreach (var tr in _markers)
-            {
-                if (tr == null || _layTargets.Contains(tr))
-                    continue;
-                try
-                {
-                    if (Mathf.Abs(panelForScan.InverseTransformPoint(tr.position).z) >= 1f)
-                        _layTargets.Add(tr);
-                }
-                catch { }
-                if (_layTargets.Count >= 400)
-                    break;
-            }
-            // The bench, for the held mod
-            _bench = null;
-            try
-            {
-                foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppType.Of<AttachmentBench>(), FindObjectsSortMode.None))
-                {
-                    _bench = o.TryCast<AttachmentBench>();
-                    if (_bench != null)
-                        break;
-                }
-            }
-            catch { }
-        }
-        var cam = Camera.main;
-        if (cam == null)
-            return;
-        var panelRt = target.GetComponent<RectTransform>();
-        var panelRect = panelRt.rect;
-        Transform heldT = null;
-        try
-        {
-            var h = _bench != null ? _bench._heldMod : null;
-            if (h != null && h.activeInHierarchy)
-                heldT = h.transform;
-        }
-        catch (Exception e) { Plugin.Logger.LogError($"[Pointer] held mod: {e.GetType().Name}: {e.Message}"); }
-        // Which pixel space did the game write these screen points in? The cluster sits around the weapon, near
-        // the middle of the view: use the space whose centroid lands nearer the middle (the window's pixels, or
-        // the XR eye texture's - Unity reports both in different places)
-        var sum = Vector2.zero;
-        var n = 0;
-        foreach (var tr in _layTargets)
-        {
-            if (tr == null || !tr.gameObject.activeInHierarchy)
-                continue;
-            var p = tr.position;
-            if (Mathf.Abs(panelRt.InverseTransformPoint(p).z) < 1f)
-                continue;
-            sum += new Vector2(p.x, p.y);
-            n++;
-        }
-        if (heldT != null)
-        {
-            var hp = heldT.position;
-            if (Mathf.Abs(panelRt.InverseTransformPoint(hp).z) >= 1f)
-            {
-                sum += new Vector2(hp.x, hp.y);
-                n++;
-            }
-        }
-        var pixel = new Vector2(Screen.width, Screen.height);
-        var space = $"window {pixel.x:0}x{pixel.y:0}";
-        if (n > 0)
-        {
-            var cx = sum.x / n;
-            var cy = sum.y / n;
-            var winOff = Mathf.Abs(cx / Mathf.Max(1f, pixel.x) - 0.5f) + Mathf.Abs(cy / Mathf.Max(1f, pixel.y) - 0.5f);
-            var ew = (float)UnityEngine.XR.XRSettings.eyeTextureWidth;
-            var eh = (float)UnityEngine.XR.XRSettings.eyeTextureHeight;
-            if (ew > 1f && eh > 1f)
-            {
-                var eyeOff = Mathf.Abs(cx / ew - 0.5f) + Mathf.Abs(cy / eh - 0.5f);
-                if (eyeOff < winOff)
-                {
-                    pixel = new Vector2(ew, eh);
-                    space = $"eye {ew:0}x{eh:0}";
-                }
-            }
-        }
-
-        var remapped = 0;
-        var sb = new System.Text.StringBuilder();
-        foreach (var tr in _layTargets)
-            LayModObject(tr, panelRt, panelRect, pixel, ref remapped, sb);
-        if (heldT != null)
-            LayModObject(heldT, panelRt, panelRect, pixel, ref remapped, sb);
-        if (remapped != _lastMarkerCount || space != _lastSpace)
-        {
-            _lastMarkerCount = remapped;
-            _lastSpace = space;
-            Plugin.Logger.LogInfo($"[Pointer] Mod screen objects laid onto the panel ({space}): {remapped}/{_layTargets.Count}{sb}");
-        }
-    }
-
-    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
-    private void LayModObject(Transform tr, RectTransform panelRt, Rect panelRect, Vector2 pixel, ref int remapped, System.Text.StringBuilder sb)
-    {
-        if (tr == null || !tr.gameObject.activeInHierarchy)
-            return;
-        var before = tr.position;
-        // Only objects parked absurdly far off the panel: that's the game writing a screen point here
-        if (Mathf.Abs(panelRt.InverseTransformPoint(before).z) < 1f)
-            return;
-        var nx = before.x / Mathf.Max(1f, pixel.x);
-        var ny = before.y / Mathf.Max(1f, pixel.y);
-        if (float.IsNaN(nx) || float.IsNaN(ny) || float.IsInfinity(nx) || float.IsInfinity(ny))
-            return;
-        var pl = new Vector3(panelRect.xMin + Mathf.Clamp01(nx) * panelRect.width,
-                             panelRect.yMin + Mathf.Clamp01(ny) * panelRect.height, 0f);
-        tr.position = panelRt.TransformPoint(pl);
-        remapped++;
-        var isMarker = tr.name.StartsWith("SlotMarker");
-        var rt = tr.TryCast<RectTransform>();
-        // Tiny 16 px rings / buttons are millimetres at panel scale: grow them (display only)
-        var ls = tr.lossyScale;
-        var wWorld = rt != null ? rt.rect.width * ls.x : 0f;
-        var minW = isMarker ? 0.05f : 0.02f;
-        if (wWorld > 1e-6f && wWorld < minW)
-            tr.localScale *= minW / wWorld;
-        if (isMarker && rt != null)
-        {
-            // Brighten the dim ones (colour still says valid / invalid) and draw them last among siblings
-            var gr0 = rt.GetComponent<Graphic>();
-            if (gr0 != null && gr0.color.a > 0.01f && gr0.color.a < 0.9f)
-                gr0.color = new Color(gr0.color.r, gr0.color.g, gr0.color.b, 0.9f);
-            if (rt.parent != null && rt.GetSiblingIndex() != rt.parent.childCount - 1)
-                rt.SetAsLastSibling();
-        }
-        if (remapped <= 6 && Plugin.Diagnostics.Value)
-            sb.Append($" ['{tr.name}' {before} -> {tr.position}]");
-    }
     // Depth- and line-limited dump of a UI tree, for the log: name, active state, world position and the
     // graphic/canvas details that decide whether something is drawn and clickable
     private static void DumpTree(Transform t, int depth, ref int lines)
@@ -799,12 +623,22 @@ public class VRPointer : MonoBehaviour
         var benchOpen = WeaponBench.Open;
         Canvas modPlacement = null;
         [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
-        void Consider(Canvas c, bool prefer = false, bool allowWithoutSelectable = false)
+        void Consider(Canvas c, bool prefer = false, bool allowWithoutSelectable = false, bool allowGraphics = false)
         {
             if (c == null || !c.enabled || !c.gameObject.activeInHierarchy)
                 return;
+            // VRMenus converts flat overlay canvases to world-space panels; until it has, the canvas is at
+            // screen scale - targeting it made the cursor huge and the mouse mapping useless for a moment
+            if (c.renderMode != RenderMode.WorldSpace)
+            {
+                if (Plugin.Diagnostics.Value && _overlayLogged.Add(c.Pointer))
+                    Plugin.Logger.LogInfo($"[Pointer] '{c.name}' not world-space yet - skipped");
+                return;
+            }
             var selectableOk = HasActiveSelectable(c);
-            if (!allowWithoutSelectable && !selectableOk)
+            // In a menu (cursor shown) a canvas with real clickable graphics counts too: some screens
+            // (the equipment inventory) don't use standard Selectables
+            if (!allowWithoutSelectable && !selectableOk && !(allowGraphics && HasActiveRaycastGraphic(c)))
                 return;
             if (best == null || prefer || c.sortingOrder > best.sortingOrder)
                 best = c;
@@ -820,12 +654,26 @@ public class VRPointer : MonoBehaviour
 
         foreach (var c in VRMenus.FloatingCanvases())
         {
-            if (!cursorFree && !(benchOpen && c.name.StartsWith("AttachmentBenchCanvas")))
+            if (!cursorFree && !(benchOpen && IsBenchScreen(c)))
                 continue;
             // Defer bench background page so ModPlacementCanvas can take priority when present.
             if (benchOpen && c.name.StartsWith("AttachmentBenchCanvas"))
                 continue;
-            Consider(c);
+            if (Plugin.Diagnostics.Value && c.name.Contains("Inventory"))
+                Log.Rate("inventory-canvas", 5f, $"[Pointer] Inventory canvas: active={c.gameObject.activeInHierarchy} enabled={c.enabled} sort={c.sortingOrder} " +
+                                                 $"selectable={HasActiveSelectable(c)} graphic={HasActiveRaycastGraphic(c)} cursorFree={cursorFree}");
+            Consider(c, allowGraphics: cursorFree);
+        }
+
+        // While you're actually using a laptop its screen owns the mouse: the inventory and other menus
+        // (which sort above it) must not capture it
+        if (!benchOpen && LaptopClickLog.CurrentLaptop != null)
+        {
+            var laptopScreen = NearestLaptopScreen();
+            if (laptopScreen != null)
+                return laptopScreen;
+            if (Plugin.Diagnostics.Value)
+                Log.Rate("laptop-session-nearby", 5f, "[Pointer] Laptop session is up but no DreamOS screen was found within reach");
         }
 
         // Weapon mod placement UI is a separate world-space canvas (often named ModPlacementCanvas).
@@ -892,6 +740,12 @@ public class VRPointer : MonoBehaviour
         // no longer be opened and the gun froze
         if (LaptopClickLog.CurrentLaptop == null)
             return null;
+        return NearestLaptopScreen();
+    }
+
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private Canvas NearestLaptopScreen()
+    {
         if (Time.unscaledTime >= _nextLaptopScan)
         {
             _nextLaptopScan = Time.unscaledTime + 1f;
@@ -921,6 +775,33 @@ public class VRPointer : MonoBehaviour
             }
         }
         return nearest;
+    }
+
+    // Any active graphic that takes clicks (for menus without standard Selectables)
+    private static bool HasActiveRaycastGraphic(Canvas c)
+    {
+        if (c == null)
+            return false;
+        foreach (var g in c.GetComponentsInChildren<Graphic>(false))
+        {
+            if (g == null || !g.enabled || !g.raycastTarget || g.canvasRenderer.cull || g.color.a < 0.01f)
+                continue;
+            if (GroupBlocks(g.transform))
+                return true;
+        }
+        return false;
+    }
+
+    // Menu screens that must stay usable even while the game has the mouse locked (it locks it for
+    // gameplay, and some menus - the equipment inventory, the bench - keep it locked while open)
+    private static bool IsBenchScreen(Canvas c)
+    {
+        if (c == null)
+            return false;
+        var n = c.name;
+        return n.StartsWith("AttachmentBenchCanvas") || n.Contains("Mag") || n.Contains("ModPlacement") ||
+               n.Contains("Inventory") || n.Contains("Gear Bench") || n.Contains("Character Modding") ||
+               n.Contains("PlayMenu");
     }
 
     private static bool HasActiveChild(Transform t, string name)
@@ -1054,32 +935,16 @@ public class VRPointer : MonoBehaviour
                     var img = m.Image;
                     if (!img.gameObject.activeInHierarchy || !img.enabled)
                         continue;
-                    // The game parks these at flat-screen coordinates; put them at the same fraction of the
-                    // panel as they occupy on the screen - the same mapping the cursor uses, so they align 1:1
+                    // Own the position: the marker sits on its mount point. The game's own screen-space
+                    // placement clusters in VR (all within ~20 px), which is why only a handful showed.
                     var markerCanvas = img.canvas;
                     var markerPanel = markerCanvas != null ? markerCanvas.GetComponent<RectTransform>() : null;
-                    var raw = img.rectTransform.position;
-                    if (s_eyeMode)
-                    {
-                        // Eye projection: the bubble sits on its mount point, and the cursor (same projection)
-                        // meets it exactly
-                        img.rectTransform.position = m.Rail.transform.position;
-                    }
-                    else if (markerPanel != null && Mathf.Abs(markerPanel.InverseTransformPoint(raw).z) >= 1f)
-                    {
-                        var nx2 = raw.x / Screen.width;
-                        var ny2 = raw.y / Screen.height;
-                        if (!float.IsNaN(nx2) && !float.IsNaN(ny2))
-                        {
-                            var pr = markerPanel.rect;
-                            var pl2 = new Vector3(pr.xMin + Mathf.Clamp01(nx2) * pr.width,
-                                                 pr.yMin + Mathf.Clamp01(ny2) * pr.height, 0f);
-                            img.rectTransform.position = markerPanel.TransformPoint(pl2);
-                        }
-                    }
+                    img.rectTransform.position = m.Rail.transform.position;
                     SetWorldWidth(img.rectTransform, 0.0175f);
-                    // The game dims them (0.38 flat 0.9): lift only the one under the cursor to full alpha
-                    if (haveMouse && markerPanel != null && img.color.a > 0.01f && img.color.a < 0.9f)
+                    // The game dims them (0.38): keep every bubble readable, and lift the one under the cursor
+                    if (img.color.a > 0.01f && img.color.a < 0.6f)
+                        img.color = new Color(img.color.r, img.color.g, img.color.b, 0.6f);
+                    if (haveMouse && markerPanel != null && img.color.a < 0.9f)
                     {
                         var mr = markerPanel.rect;
                         var ml = markerPanel.InverseTransformPoint(img.rectTransform.position);
@@ -1167,10 +1032,26 @@ public class VRPointer : MonoBehaviour
 
     // Put a button's own graphic (what draws AND what clicks) on its rail, fanned out around it, sized to be
     // usable. index 0 = left, 1 = above, 2 = right.
+    private static readonly Restore s_boxRestore = new();
+
     private static void PlaceBox(UnityEngine.UI.Button b, AttachmentSystem.Weapons.WeaponAttachmentSlot rail, Transform cam, int index)
     {
-        if (b == null || rail == null || !b.gameObject.activeInHierarchy)
+        if (b == null || rail == null)
             return;
+        // UX: the game sometimes leaves the Cycle (cogwheel) object inactive - switch it on while the
+        // cluster is shown, and back off afterwards
+        if (!b.gameObject.activeSelf)
+        {
+            var bo = b.gameObject;
+            s_boxRestore.Add(() => { if (bo != null) bo.SetActive(false); });
+            bo.SetActive(true);
+            Log.Rate("box-was-off-" + b.name, 5f, $"[Pointer] Box '{b.name}' was switched off by the game - shown while the cluster is up");
+        }
+        if (!b.gameObject.activeInHierarchy)
+        {
+            Log.Rate("box-inactive-" + b.name, 5f, $"[Pointer] Box '{b.name}': its object is inactive (parent off?) - not placed");
+            return;
+        }
         var g = b.targetGraphic;
         var rt = g != null ? g.rectTransform : b.transform.TryCast<RectTransform>();
         // Some buttons keep their graphic on a child that is switched later: fall back to any active one
@@ -1186,11 +1067,7 @@ public class VRPointer : MonoBehaviour
         }
         if (rt == null)
         {
-            if (s_boxLogs < 9 && Plugin.Diagnostics.Value)
-            {
-                s_boxLogs++;
-                Plugin.Logger.LogInfo($"[Pointer] Box '{b.name}': no active graphic (active={b.gameObject.activeInHierarchy}, target='{(g == null ? "-" : g.name)}')");
-            }
+            Log.Rate("box-missing-" + b.name, 5f, $"[Pointer] Box '{b.name}': no active graphic (active={b.gameObject.activeInHierarchy}, target='{(g == null ? "-" : g.name)}')");
             return;
         }
         EnsureClickable(b);
@@ -1198,15 +1075,10 @@ public class VRPointer : MonoBehaviour
         var up = cam != null ? cam.up : Vector3.up;
         rt.position = rail.transform.position + right * ((index - 1) * 0.045f) + up * 0.035f;
         SetWorldWidth(rt, 0.02f);
-        if (s_boxLogs < 9 && Plugin.Diagnostics.Value)
-        {
-            s_boxLogs++;
-            Plugin.Logger.LogInfo($"[Pointer] Box '{b.name}': placed '{rt.name}' at rail '{rail.name}', " +
-                                  $"w={rt.rect.width * rt.lossyScale.x:0.000} m, raycast={(rt.GetComponent<Graphic>() != null && rt.GetComponent<Graphic>().raycastTarget)}");
-        }
+        Log.Rate("box-" + b.name, 5f, $"[Pointer] Box '{b.name}': placed '{rt.name}' at rail '{rail.name}', " +
+                                    $"w={rt.rect.width * rt.lossyScale.x:0.000} m, raycast={(rt.GetComponent<Graphic>() != null && rt.GetComponent<Graphic>().raycastTarget)}, " +
+                                    $"active={b.gameObject.activeInHierarchy}, target='{(g == null ? "-" : g.name)}'");
     }
-
-    private static int s_boxLogs;
 
     private static int s_acLogs;
     private static float s_nextAcLog;
@@ -1714,6 +1586,34 @@ public class VRPointer : MonoBehaviour
             entry.canvas.worldCamera = entry.cam;
     }
 
+    // While the pointer drives a menu the cursor must be usable. The game locks and hides it for gameplay,
+    // which confines the mouse to a small box and changes its scale from screen to screen; this keeps it free
+    // and puts the game's state back when the pointer lets go
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private void KeepCursorFree()
+    {
+        if (!_cursorStateSaved)
+        {
+            _cursorStateSaved = true;
+            _savedLock = Cursor.lockState;
+            _savedVisible = Cursor.visible;
+        }
+        if (Cursor.lockState != CursorLockMode.None)
+            Cursor.lockState = CursorLockMode.None;
+        if (!Cursor.visible)
+            Cursor.visible = true;
+    }
+
+    [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
+    private void ReleaseCursor()
+    {
+        if (!_cursorStateSaved)
+            return;
+        _cursorStateSaved = false;
+        Cursor.lockState = _savedLock;
+        Cursor.visible = _savedVisible;
+    }
+
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
     private void ReleaseAll()
     {
@@ -1721,6 +1621,8 @@ public class VRPointer : MonoBehaviour
             Release(key);
         RestoreRaycasters();
         SetRigCamera(null);
+        ReleaseCursor();
+        s_boxRestore.Release();
         _target = null;
         if (_cursorCanvas != null)
             _cursorCanvas.gameObject.SetActive(false);
@@ -1729,6 +1631,10 @@ public class VRPointer : MonoBehaviour
     private static bool SameCanvas(Canvas a, Canvas b) =>
         a != null && b != null && a.Pointer == b.Pointer;
 }
+
+
+
+
 
 
 

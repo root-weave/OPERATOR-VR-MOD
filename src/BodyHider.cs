@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using UnityEngine;
@@ -145,7 +145,7 @@ public class BodyHider : MonoBehaviour
         foreach (var (r, mode) in _torso.Values)
             try { if (r != null) r.shadowCastingMode = hide ? ShadowCastingMode.ShadowsOnly : mode; } catch { }
         if (_torsoLogs++ < 6)
-            Plugin.Logger.LogInfo($"[Body] Aim {HeadTracking.EyeHeld:0}° {(hide ? "steep: torso hidden" : "back: torso shown")} ({_torso.Count} part(s))");
+            Plugin.Logger.LogInfo($"[Body] Aim {HeadTracking.EyeHeld:0}Â° {(hide ? "steep: torso hidden" : "back: torso shown")} ({_torso.Count} part(s))");
     }
 
     private void Scan()
@@ -208,7 +208,6 @@ public class BodyHider : MonoBehaviour
         }
         if (tabletRoots.Count > 0 && _tabletRootsLogged.Add(tabletRoots[0].Pointer))
             Plugin.Logger.LogInfo($"[Body] Tablet found: {string.Join(", ", tabletRoots.ConvertAll(x => $"'{x.name}' @ {Parents(x, 4)}"))}");
-
         var hidden = new List<string>();
         var kept = new List<string>();
         var keptGear = new List<string>();
@@ -343,14 +342,15 @@ public class BodyHider : MonoBehaviour
 
     private void UpdateTablets()
     {
-        if (_tablets.Count == 0)
+        if (_tablets.Count == 0 && _tabletCanvases.Count == 0)
             return;
         // The tablet's nearest part to the hand decides; a little give so it doesn't flicker at the edge.
         // (Bounds.ClosestPoint seemed to fail here: plain distance to each part's position)
         var nearest = float.MaxValue;
-        foreach (var kv in _tablets)
-            if (kv.Value.r != null && _leftHand != null)
-                nearest = Math.Min(nearest, Vector3.Distance(kv.Value.r.bounds.center, _leftHand.position));
+        if (_leftHand != null)
+            foreach (var kv in _tablets)
+                if (kv.Value.r != null)
+                    nearest = Math.Min(nearest, Vector3.Distance(kv.Value.r.bounds.center, _leftHand.position));
         var anyShown = false;
         foreach (var kv in _tablets)
             anyShown |= kv.Value.shown;
@@ -393,7 +393,7 @@ public class BodyHider : MonoBehaviour
         }
         _tabletsShown = show;
         SetTabletCanvases(show);
-        Plugin.Logger.LogInfo($"[Body] Tablet {(show ? "shown (left hand on it)" : "hidden")}, hand {nearest:0.00} m from it " +
+        Plugin.Logger.LogInfo($"[Body] Tablet {(show ? "shown" : "hidden")}, hand {(_leftHand != null ? $"{nearest:0.00} m" : "not found")} from it " +
                               $"({_tabletCanvases.Count} screen canvases)");
     }
 

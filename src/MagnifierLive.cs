@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using UnityEngine;
@@ -61,7 +61,7 @@ public class MagnifierLive : MonoBehaviour
     private void LateUpdate()
     {
         using var __t = ModTime.Measure("MagnifierLive");
-        if (!OpenXRBootstrap.IsRunning || !Plugin.KeepMagnifierLive.Value)
+        if (!OpenXRBootstrap.IsRunning || !(Plugin.KeepMagnifierLive.Value || Plugin.ScopesAlwaysLive.Value))
         {
             _drawing = false;
             if (_darkLenses.Count > 0)
@@ -301,13 +301,25 @@ public class MagnifierLive : MonoBehaviour
         try { lens = r._mr; } catch { }
         if (lens == null || !r.gameObject.activeInHierarchy)
             return;
-        if (Plugin.ScopeAsideFrames.Value > 0)
+        var ads = false;
+        try { ads = _me != null && _me.isADS; } catch { }
+        // A flip-up magnifier is only "live" while it's actually flipped up; a fixed scope has no flip at all.
+        // (Forcing the lens on whenever ScopeFrames > 0 made a flipped-down magnifier draw - a regression.)
+        var isFlip = false;
+        var flipUp = false;
+        foreach (var f in _flips)
+        {
+            if (f == null || !(f.transform == r.transform || f.transform.IsChildOf(r.transform) || r.transform.IsChildOf(f.transform)))
+                continue;
+            isFlip = true;
+            if (f.TargetIndex != f.StowedIndex)
+                flipUp = true;
+        }
+        if (Plugin.ScopeFrames > 0 && (ads || !isFlip || flipUp))
         {
             LensOn(lens, r.transform, true);
             return;
         }
-        var ads = false;
-        try { ads = _me != null && _me.isADS; } catch { }
         if (LensOn(lens, r.transform, ads) && !ads && _logs++ < 40)
             Plugin.Logger.LogInfo($"[Scope] '{r.name}' not aimed: lens dark until you aim in");
     }
@@ -407,7 +419,7 @@ public class MagnifierLive : MonoBehaviour
         if (Time.frameCount - last <= StallFrames)
         {
             // The game draws it (you're aimed in). (12:56-13:08 the lens was kept dark until the scope "lined up with
-            // the eye": the measured angle was 28-38° every aim, so it stayed black 1.5 s each time — the user: "it's
+            // the eye": the measured angle was 28-38Â° every aim, so it stayed black 1.5 s each time â€” the user: "it's
             // all a mess". Taken out.) The wall slice sliding across the lens at the start of each aim (still there
             // 13:31) is the scope's camera still swinging in with the gun. Now the lens stays dark only while that
             // camera is turning quickly at the start of an aim, and shows as soon as it has settled
@@ -437,7 +449,7 @@ public class MagnifierLive : MonoBehaviour
             LensOn(sc, false);
             return;
         }
-        if (Plugin.ScopeAsideFrames.Value <= 0)
+        if (Plugin.ScopeFrames <= 0)
         {
             if (LensOn(sc, false) && _logs++ < 40)
                 Plugin.Logger.LogInfo($"[Scope] '{sc.name}' not aimed: lens dark until you aim in");
@@ -447,12 +459,12 @@ public class MagnifierLive : MonoBehaviour
         LensOn(sc, true);
         if (_scopeDrawing.Add(key) && _logs++ < 40)
             Plugin.Logger.LogInfo($"[Scope] '{sc.name}' not aimed: its picture stopped, drawing it every " +
-                                  $"{Plugin.ScopeAsideFrames.Value} frame(s) (camera {(cam.enabled ? "on" : "OFF")}" +
+                                  $"{Plugin.ScopeFrames} frame(s) (camera {(cam.enabled ? "on" : "OFF")}" +
                                   $"{(cam.gameObject.activeInHierarchy ? "" : ", inactive")}, into {cam.targetTexture.width}x{cam.targetTexture.height})");
         if (!cam.gameObject.activeInHierarchy)
             return;
         _scopeOurFrame.TryGetValue(key, out var ours);
-        if (Time.frameCount - ours < Math.Max(1, Plugin.ScopeAsideFrames.Value))
+        if (Time.frameCount - ours < Math.Max(1, Plugin.ScopeFrames))
             return;
         _scopeOurFrame[key] = Time.frameCount;
         s_ourRender = true;
@@ -477,7 +489,7 @@ public class MagnifierLive : MonoBehaviour
         // target) and cost ~6 fps. With ScopeAsideFrames 0 its lens is black until you aim; aimed in, the game draws
         // its own full-resolution picture into the lens as usual. Nothing is re-pointed (that left the lens on the
         // low-resolution picture after aiming)
-        if (Plugin.ScopeAsideFrames.Value <= 0)
+        if (Plugin.ScopeFrames <= 0)
         {
             var ads = false;
             try { ads = _me != null && _me.isADS; } catch { }
@@ -564,7 +576,7 @@ public class MagnifierLive : MonoBehaviour
             if (viewTurn > 3f && camTurn < 0.3f && _watchLogs++ < 30)
             {
                 var gun = sc.transform;
-                Plugin.Logger.LogInfo($"[Magnifier] view turned {viewTurn:0.0}° in 10 frames but the scope camera only {camTurn:0.00}° " +
+                Plugin.Logger.LogInfo($"[Magnifier] view turned {viewTurn:0.0}Â° in 10 frames but the scope camera only {camTurn:0.00}Â° " +
                                       $"(camera fwd {Fmt(cam.transform.forward)}, scope fwd {Fmt(gun.forward)}, view fwd {Fmt(view.transform.forward)}, " +
                                       $"camera under scope: {cam.transform.IsChildOf(gun)})");
             }
@@ -616,3 +628,4 @@ public class MagnifierLive : MonoBehaviour
         _drawnByUs = _stalls = 0;
     }
 }
+

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Runtime.InteropServices;
 using BepInEx.Unity.IL2CPP.Utils.Collections;
@@ -34,7 +34,7 @@ public class HeadTracking : MonoBehaviour
     private Quaternion _originYawInv = Quaternion.identity;
     // Turns the runtime's tracking space the right way up if it reported it upside down (identity normally)
     private Quaternion _flip = Quaternion.identity;
-    private float _upsideDownFor, _lastHeadYaw;
+    private float _upsideDownFor, _lastHeadYaw, _stillFor;
     private Vector3 _lastHeadPos;
     private bool _haveLastHead;
     private bool _f10Down;
@@ -294,7 +294,7 @@ public class HeadTracking : MonoBehaviour
             {
                 // Some runs the runtime reported the whole tracking space upside down (head at y = -1.36 instead
                 // of +1.36, view upside down). If the headset's up points down when recentering, turn tracking
-                // 180° about the facing direction so it's the right way up again. Normal head tilt is far below 90°
+                // 180Â° about the facing direction so it's the right way up again. Normal head tilt is far below 90Â°
                 var up = headRot * Vector3.up;
                 _flip = Quaternion.identity;
                 if (up.y < 0f && Plugin.FixUpsideDown.Value)
@@ -325,18 +325,26 @@ public class HeadTracking : MonoBehaviour
                 // decides again whether tracking needs turning over)
                 var upsideDown = (headRot * Vector3.up).y < -0.3f;
                 _upsideDownFor = upsideDown ? _upsideDownFor + Time.unscaledDeltaTime : 0f;
-                // A real head can't move half a metre or turn 45° in one frame
+                // A real head can't move half a metre or turn 45Â° in one frame
                 var yaw = headRot.eulerAngles.y;
                 var jumped = _haveLastHead && (Vector3.Distance(headPos, _lastHeadPos) > 0.5f ||
                                                Mathf.Abs(Mathf.DeltaAngle(yaw, _lastHeadYaw)) > 45f);
+                // Set-down heuristic: a pose that doesn't move is a headset on a desk, not a worn head
+                var still = _haveLastHead && Vector3.Distance(headPos, _lastHeadPos) < 0.01f &&
+                            Mathf.Abs(Mathf.DeltaAngle(yaw, _lastHeadYaw)) < 1f;
+                _stillFor = still ? _stillFor + Time.unscaledDeltaTime : 0f;
                 _lastHeadPos = headPos;
                 _lastHeadYaw = yaw;
                 _haveLastHead = true;
                 if (_upsideDownFor > 0.3f || jumped)
                 {
-                    Plugin.Logger.LogWarning(jumped
-                        ? "[Head] Head jumped (headset reset?): recentering"
-                        : "[Head] View upside down (headset reset?): recentering");
+                    var upY = (headRot * Vector3.up).y;
+                    if (_stillFor > 1f)
+                        Plugin.Logger.LogWarning($"[Head] Recentering (upside down while stationary for {_stillFor:0.0} s - the HMD was set down; expected) up.y={upY:0.00}");
+                    else
+                        Plugin.Logger.LogWarning(jumped
+                            ? "[Head] Head jumped (headset reset?): recentering"
+                            : $"[Head] View upside down while worn ({_upsideDownFor:0.0} s, moving): recentering - up.y={upY:0.00} flip={(_flip == Quaternion.identity ? "identity" : "180")}");
                     _upsideDownFor = 0f;
                     _haveLastHead = false;
                     _haveOrigin = false;
@@ -351,7 +359,7 @@ public class HeadTracking : MonoBehaviour
             relPos *= 1f - AimLock();
             // With the Touch controllers, aiming in: the sideways and up/down part of where your head is (compared with
             // the last recenter) fades out, so your eye is on the sight line wherever your head is (2026-11-11 17:13, the
-            // user: "the sights weren't perfectly central, a bit to the right" — the recenter just before caught the head
+            // user: "the sights weren't perfectly central, a bit to the right" â€” the recenter just before caught the head
             // 7 cm to one side). Forward/back still moves. (LockEyeWhenAiming off; the PS5 pad unchanged)
             // (Switched off 17:25: straight after it went in the user said "the aiming is not right, I can't look down the
             // scope properly". Aiming is back as it was before 17:16)
@@ -416,7 +424,7 @@ public class HeadTracking : MonoBehaviour
             var camPos = cam.transform.position;
             var camRot = cam.transform.rotation;
             var feet = self._playerRoot != null ? self._playerRoot.position.y : float.NaN;
-            var line = $"[Head] Pose ({why}): game camera {camPos.y - feet:0.00} m above feet, pitch {Mathf.DeltaAngle(0f, camRot.eulerAngles.x):0}°, " +
+            var line = $"[Head] Pose ({why}): game camera {camPos.y - feet:0.00} m above feet, pitch {Mathf.DeltaAngle(0f, camRot.eulerAngles.x):0}Â°, " +
                        $"fov {cam.fieldOfView:0}; view adds steady-height {self._lastSteadyShift.y:+0.00;-0.00} m and head " +
                        $"({self._lastHeadShift.x:+0.00;-0.00}, {self._lastHeadShift.y:+0.00;-0.00}, {self._lastHeadShift.z:+0.00;-0.00}) m; " +
                        $"held eye height {self._eyeAbove:0.00} m; aiming {(self._player != null && self._player.isADS)}";
@@ -508,6 +516,7 @@ public class HeadTracking : MonoBehaviour
     private float _nextPlayerFind;
     private float _eyeAbove;
     private bool _haveEyeAbove;
+    private float _nextCrouchLog;
 
     /// <summary>The game's aim pitch (degrees up or down) while the view is held at standing height, else 0. The
     /// character is bent over then, and BodyHider hides its torso so you don't see it from the held view.</summary>
@@ -524,7 +533,7 @@ public class HeadTracking : MonoBehaviour
         var feet = _playerRoot.position.y;
         var above = gamePos.y - feet;
         var pitch = Mathf.Abs(Mathf.DeltaAngle(0f, gameRot.eulerAngles.x));
-        // 0 while roughly level (follow the game), 1 from 20° up or down (hold the learnt height)
+        // 0 while roughly level (follow the game), 1 from 20Â° up or down (hold the learnt height)
         var hold = Mathf.InverseLerp(10f, 20f, pitch);
 
         // Not while aiming down the sights: the game puts the sights at its camera, and a held height left the eye
@@ -551,9 +560,20 @@ public class HeadTracking : MonoBehaviour
         }
         else if (above > _eyeAbove)
             _eyeAbove = above;                                                    // standing up: at once
+        else if (above < _eyeAbove - 0.15f)
+            // Crouching or going prone: the camera really is lower - follow it at once, whatever the aim
+            // (the pitch-based hold used to keep the standing height, so the character crouched but the VR
+            // view did not)
+            _eyeAbove = above;
         else
             _eyeAbove = Mathf.Lerp(_eyeAbove, above, (1f - hold) * Mathf.Min(1f, Time.unscaledDeltaTime * 8f));
         gamePos.y = Mathf.Lerp(gamePos.y, feet + _eyeAbove, hold);
+        if (Plugin.Diagnostics.Value && Time.unscaledTime >= _nextCrouchLog)
+        {
+            _nextCrouchLog = Time.unscaledTime + 2f;
+            Plugin.Logger.LogInfo($"[Head] eye height: game y {gamePos.y:0.00}, feet {feet:0.00}, above {above:0.00}, " +
+                                  $"learnt {_eyeAbove:0.00}, hold {hold:0.00}, pitch {pitch:0}");
+        }
         // How steep, while held (not aiming down the sights: the view then follows the game's camera)
         EyeHeld = hold > 0f ? pitch : 0f;
         return gamePos;
@@ -583,3 +603,4 @@ public class HeadTracking : MonoBehaviour
             _cam.transform.SetPositionAndRotation(_gamePos, _gameRot);
     }
 }
+

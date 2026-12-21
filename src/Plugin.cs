@@ -26,7 +26,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> FoliageOcclusionCulling;
     internal static ConfigEntry<bool> Shadows;
     internal static ConfigEntry<bool> HideBody;
-    internal static ConfigEntry<bool> FreeLeftHand, FrontGripByTrigger;
+    internal static ConfigEntry<bool> FreeLeftHand, FrontGripByTrigger, FrontGripToggle;
     internal static ConfigEntry<bool> GunFollowsHand, SteadyGun;
     internal static ConfigEntry<bool> HideLeftArm;
     internal static ConfigEntry<bool> HideChest, FullBody, FullBodyIK;
@@ -54,9 +54,17 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> FlipWithSightSwitch, DarkMagnifierAside, KeepMagnifierLive;
     internal static ConfigEntry<bool> SharpScopes, ScopeGuard;
     internal static ConfigEntry<int> ScopeAsideFrames;
-    internal static ConfigEntry<float> Saturation, Contrast, NightVisionLensScale, FoveatedRendering, DlssPercent;
+    internal static ConfigEntry<float> Saturation, Contrast, FoveatedRendering, DlssPercent;
     internal static ConfigEntry<bool> AllowDLSS;
-    internal static ConfigEntry<bool> NightVisionFill;
+    internal static ConfigEntry<string> NightVisionInVR;
+    internal static ConfigEntry<bool> ScopesAlwaysLive, NvgStencilPass;
+    internal static ConfigEntry<string> NvgShaderOverrides;
+    internal static ConfigEntry<float> NvgEyeRelief, NvgScale, NvgTilt;
+    internal static ConfigEntry<bool> NvgFlipDown;
+    internal static ConfigEntry<string> EyeCaptureFlip, HudTextMode, HudGameplayFields, HudDiagnosticFields;
+
+    /// <summary>How many frames between a scope's live draws (ScopesAlwaysLive keeps it at least 1).</summary>
+    internal static int ScopeFrames => ScopesAlwaysLive.Value ? System.Math.Max(1, ScopeAsideFrames.Value) : ScopeAsideFrames.Value;
     internal static ConfigEntry<string> EmergencyReloadKey, ManualReloadKey, TabletKey, RunKey, NextWeaponKey;
     internal static ConfigEntry<float> GunShiftRight, GunShiftUp, GunShiftForward, RunSpeed, AdsGunForward;
     internal static ConfigEntry<string> AimEye;
@@ -71,19 +79,20 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<float> AmbientOcclusionStrength, WeaponPictureBrightness, Character3DCloser;
     internal static ConfigEntry<float> OnlineViewDistance, OnlineLodScale, HudDistance, HudSize;
     internal static ConfigEntry<bool> TouchAsGamepad;
-    internal static ConfigEntry<bool> TouchControls;
+    internal static ConfigEntry<bool> TouchControls, ForceKeyboardMouse;
     internal static ConfigEntry<string> TouchMap;
     internal static ConfigEntry<string> TouchDoubleTap, TouchHold;
     internal static ConfigEntry<string> TouchDpadButton, TouchLeftDpadButton;
     internal static ConfigEntry<string> VoiceMic;
     internal static ConfigEntry<float> TouchTurnSpeed;
     internal static ConfigEntry<float> TouchLookUpDown;
-    internal static ConfigEntry<bool> HandAimPitch;
+    internal static ConfigEntry<bool> HandAimPitch, AimPitchLockWithNvg;
     internal static ConfigEntry<float> HandAimGain;
     internal static ConfigEntry<bool> HandAimYaw;
     internal static ConfigEntry<bool> InteractWithHead;
     internal static ConfigEntry<bool> HoldToInteract;
     internal static ConfigEntry<float> TouchTurnDegrees;
+    internal static ConfigEntry<string> RightStickMode;
     internal static ConfigEntry<float> HandAimPitchOffset;
     internal static ConfigEntry<bool> VirtualStock;
     internal static ConfigEntry<string> VirtualStockButton;
@@ -99,8 +108,8 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> FixUpsideDown;
     internal static ConfigEntry<float> MenuDistance;
     internal static ConfigEntry<float> MenuWidth, TabScreenScale, BenchPageSize, HazeThinning;
-    internal static ConfigEntry<bool> BenchRigCamera, BenchLegacyRemap;
-    internal static ConfigEntry<string> BenchRotateButton, BenchProjection;
+    internal static ConfigEntry<bool> BenchRigCamera, InfilAsPanel;
+    internal static ConfigEntry<string> BenchRotateButton, BenchProjection, BenchPanelAnchor;
     internal static ConfigEntry<bool> BenchTheme;
     internal static ConfigEntry<bool> LaptopPanel, MissionScreen, MissionScreenOnWindow, MissionScreenMap, MissionScreenNativeLaptop;
     internal static ConfigEntry<bool> MenusOnTop;
@@ -265,11 +274,14 @@ public class Plugin : BasePlugin
             "Play with the Oculus Touch controllers: they press the keys you have bound in the game. Left stick walks, " +
             "right stick turns, buttons as in TouchMap. Off = play with a gamepad (e.g. a PS5 pad through Steam Input); " +
             "the hand aim, the menu IRLaserLight and the free left hand are then off too.");
+        ForceKeyboardMouse = Config.Bind("Controls", "ForceKeyboardMouse", false,
+            "Use keyboard and mouse even when VR controllers are detected: the Touch mappings, the IRLaserLight and " +
+            "the touch hand aim are all off, whatever TouchControls says. F8 toggles it while playing.");
         TouchMap = Config.Bind("Controls", "TouchMap",
             "RightTrigger=Shoot, LeftTrigger=Aim, A=Run, B=Crouch, X=Reload, Y=Firemode, LeftStickClick=Prone, " +
             "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=IRLaserLightsToggle, " +
-            "DpadRight=SwitchGrenades, DpadDown=Recenter, LeftDpadUp=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
-            "LeftDpadDown=OpenATAK, LeftDpadRight=SwitchGrenades, " +
+            "DpadRight=SwitchGrenades, DpadDown=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
+            "LeftDpadDown=OpenATAK, LeftDpadRight=HealthMenu, " +
             "Menu=Escape",
             "Touch button = game action. Buttons: A, B, X, Y, RightTrigger, LeftTrigger, RightGrip, LeftGrip, " +
             "RightStickClick, LeftStickClick, LeftThumbrest, RightThumbrest, Menu, the virtual D-pad DpadUp, DpadDown, " +
@@ -306,6 +318,9 @@ public class Plugin : BasePlugin
         HandAimPitch = Config.Bind("Controls", "HandAimPitch", true,
             "Aim up and down by pointing the right controller: the game's aim (which the gun follows) is steered to " +
             "where your hand points. The view still follows your head. Left/right stays on the right stick.");
+        AimPitchLockWithNvg = Config.Bind("Controls", "AimPitchLockWithNvg", true,
+            "While the night-vision goggles are worn, keep the view (and so the IR picture) locked to your head: the " +
+            "hand-aim up/down correction to the camera is skipped. The gun still aims where you point it.");
         HandAimYaw = Config.Bind("Controls", "HandAimYaw", true,
             "Aim left and right by pointing the right controller too. The view then turns only with the right stick " +
             "(TouchTurnDegrees) and your head, not with the gun; walking follows the gun's direction.");
@@ -318,6 +333,10 @@ public class Plugin : BasePlugin
             "your hand again.");
         TouchTurnDegrees = Config.Bind("Controls", "TouchTurnDegrees", 90f,
             "With HandAimYaw on: how fast the right stick turns you, in degrees per second at full tilt.");
+        RightStickMode = Config.Bind("Controls", "RightStickMode", "Smooth",
+            "How the right stick turns the view: Smooth = continuous (TouchTurnSpeed, or TouchTurnDegrees per second " +
+            "with HandAimYaw); Snap = one fixed step of TouchTurnDegrees per stick push, which is easier on the " +
+            "stomach. The stick must return near the centre before the next step.");
         HandAimGain = Config.Bind("Controls", "HandAimGain", 4f,
             "How hard the up/down hand aim pulls (mouse pixels per degree of difference each frame). Too high = the aim " +
             "wobbles, too low = it lags. Negative if the aim moves the wrong way.");
@@ -383,6 +402,9 @@ public class Plugin : BasePlugin
             "With the Touch controllers, on every gun but the pistol: the left hand takes the front of the gun only when you " +
             "bring it there and press the left trigger once (not by itself when it comes near). Move the hand away and it " +
             "lets go. Off = it takes the front by itself as it comes near. The pistol always takes it by itself.");
+        FrontGripToggle = Config.Bind("Controls", "FrontGripToggle", true,
+            "Once the left hand is on the front of the gun it stays there however you move (the arm can rest), until you press " +
+            "the left trigger again to let go. Off = it lets go when you move the hand away.");
         FreeLeftHand = Config.Bind("Controls", "FreeLeftHand", true,
             "In VR the character's left hand follows the left controller when you take it off the gun, and grips the gun " +
             "again when you bring it back to the front of the gun. F3 switches it off/on while playing.");
@@ -561,11 +583,36 @@ public class Plugin : BasePlugin
             "Fixed foveated rendering in VR (NVIDIA cards, through the driver's variable rate shading): full detail in the " +
             "middle of each lens, coarser towards the edges, to save graphics card time. 0 = off, 0.5 = medium, " +
             "1 = strongest (smallest sharp area). Takes effect on the next F8.");
-        NightVisionFill = Config.Bind("Rendering", "NightVisionFill", true,
-            "In VR, while your night-vision goggles are on, make their picture fill your view (the goggles follow your " +
-            "head, their lenses are enlarged and the housing hidden). Off = the game's own small tubes in front of you.");
-        NightVisionLensScale = Config.Bind("Rendering", "NightVisionLensScale", 6f,
-            "How many times bigger the goggles' lenses are made in VR so they cover your view (1 to 30).");
+        NightVisionInVR = Config.Bind("Rendering", "NightVisionInVR", "Immersive",
+            "Night vision in VR. Immersive (default, main mode) = wear the goggles as they are: the housing stays at " +
+            "its natural size on your head, the world stays visible around it, and the IR image comes through the " +
+            "tubes; the mod only inventories the device layers. Off = leave the game's own NVG alone. LensFill = the " +
+            "old experiment: hide the goggles and keep only the game's night-vision image.");
+
+        ScopesAlwaysLive = Config.Bind("Rendering", "ScopesAlwaysLive", true,
+            "In VR, keep every scope and flip-up magnifier drawing its live picture even when you're not aiming down the sights. On costs performance (each live scope is a full extra render) but optics always render. Off = the game's own behaviour, with ScopeAsideFrames deciding.");
+        NvgStencilPass = Config.Bind("Rendering", "NvgStencilPass", true,
+            "In VR with night vision on: keep the game's NVG lens stencil pass. Off disables it (diagnostic: does the IR layer - laser, reticles, ECOTI - appear when the aperture mask is gone?).");
+        NvgShaderOverrides = Config.Bind("Rendering", "NvgShaderOverrides", "",
+            "Fine tuning of the night-vision tube shader while the goggles are on, as name=value pairs separated by ';'. " +
+            "Example: _GainMultiplier=1.5;_VignetteStrength=0.8;_ChromaticAberration=0.2. Property names are the ones " +
+            "the [NVG] Lens log lists; empty = the game's own values.");
+        NvgEyeRelief = Config.Bind("Rendering", "NvgEyeRelief", 0.03f,
+            "How far in front of your eyes the night-vision goggles are mounted (metres). Real NODs sit a few centimetres out.");
+        NvgScale = Config.Bind("Rendering", "NvgScale", 1f,
+            "Overall size of the mounted goggles (1 = the game's own size).");
+        NvgTilt = Config.Bind("Rendering", "NvgTilt", 0f,
+            "Extra pitch of the mounted goggles in degrees (positive tips them up).");
+        NvgFlipDown = Config.Bind("Rendering", "NvgFlipDown", true,
+            "Flip the goggles down from above when you turn them on (a short deployment animation), instead of snapping into place.");
+        EyeCaptureFlip = Config.Bind("Rendering", "EyeCaptureFlip", "Auto",
+            "Orientation of the F3 eye captures: Auto flips them when the graphics API stores textures top-down (D3D), None leaves them raw, Vertical always flips. The captures are saved upside down on some runs otherwise.");
+        HudTextMode = Config.Bind("Hud", "TextMode", "Gameplay",
+            "What the in-game HUD text shows: Gameplay = immersive info only (HudGameplayFields), Diagnostic = the fields in HudDiagnosticFields for relaying data, Off = empty.");
+        HudGameplayFields = Config.Bind("Hud", "GameplayFields", "gun,firemode,grenades",
+            "Fields for TextMode = Gameplay, comma separated: gun, firemode, grenades, target, grip, fps, eye.");
+        HudDiagnosticFields = Config.Bind("Hud", "DiagnosticFields", "target,grip,fps,eye",
+            "Fields for TextMode = Diagnostic, comma separated: gun, firemode, grenades, target, grip, fps, eye.");
         Saturation = Config.Bind("Rendering", "Saturation", 25f,
             "In VR, added to the game's colour saturation (HDRP Color Adjustments scale; the game's own is -15). " +
             "Higher = more vivid; 0 = the game's own.");
@@ -634,9 +681,6 @@ public class Plugin : BasePlugin
             "Point the weapon modding UI's own projection camera at the VR panel camera while you use it (the game's " +
             "V10 placement rig has a SetCamera API for this). Then its attach bubbles, held mod and hover tests all " +
             "line up with the panel you see, instead of being computed for the flat screen.");
-        BenchLegacyRemap = Config.Bind("Menus", "BenchLegacyRemap", false,
-            "Old workaround: move the modding UI objects the game parks at flat-screen coordinates onto the VR panel by " +
-            "hand. Kept as a fallback for when Menus.BenchRigCamera isn't enough.");
         BenchRotateButton = Config.Bind("Menus", "BenchRotateButton", "RightGrip",
             "At the weapon bench in VR, the weapon only turns on the pointer while this button is held (flat behaviour: " +
             "it turns only while dragging). RightGrip, LeftGrip, LeftMouse, None (only the right stick turns it).");
@@ -645,6 +689,12 @@ public class Plugin : BasePlugin
             "the game camera, so the attach bubbles sit on the weapon and the cursor is 1:1 (the panel covers the " +
             "centre of the view). Panel = the whole canvas mapped onto the panel (readable, but the bubbles are only " +
             "a flat guide).");
+        BenchPanelAnchor = Config.Bind("Menus", "BenchPanelAnchor", "Head",
+            "Where the mod placement screen sits in VR: Head = in front of your view, following your head (moving " +
+            "around doesn't shift the cursor alignment); Bench = pinned over the weapon bench table.");
+        InfilAsPanel = Config.Bind("Menus", "InfilAsPanel", true,
+            "Show the infil map (the point-picking screen at mission start) as its own floating panel, like the laptop " +
+            "screen, instead of as a page of the mission screen. Off = a page of the mission screen.");
         WeaponBenchOnTop = Config.Bind("Menus", "WeaponBenchOnTop", true,
             "At the armoury bench in VR, draw the weapon modding list on top of everything, so the table can't hide " +
             "the bottom of it.");
@@ -855,6 +905,17 @@ public class Plugin : BasePlugin
                 Logger.LogError($"  {type.Name}.{m} hidden={m.GetCustomAttributes(typeof(Il2CppInterop.Runtime.Attributes.HideFromIl2CppAttribute), true).Length > 0}");
         }
     }
+
+    /// <summary>Touch controller mappings in use: Controls.TouchControls on, and not forced to keyboard/mouse.</summary>
+    internal static bool TouchActive => TouchControls.Value && !ForceKeyboardMouse.Value;
 }
+
+
+
+
+
+
+
+
 
 

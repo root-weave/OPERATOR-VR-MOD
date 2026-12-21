@@ -80,7 +80,21 @@ foreach ($name in @("Unity.XR.Management.dll", "Unity.XR.OpenXR.dll", "Unity.XR.
     if (Test-Path $src) { Copy-Item $src $Redist -Force }
 }
 
+# Regenerate the settings reference from the code, then check the docs
+$settingsDoc = Join-Path $PSScriptRoot "settings-doc.ps1"
+if (Test-Path $settingsDoc) { & powershell -ExecutionPolicy Bypass -File $settingsDoc }
+
+# Docs drift check (warns only)
+$docs = Join-Path $PSScriptRoot "docs-check.ps1"
+if (Test-Path $docs) {
+    Write-Host "Checking docs..." -ForegroundColor Cyan
+    & powershell -ExecutionPolicy Bypass -File $docs
+    if ($LASTEXITCODE -ne 0) { Write-Host "docs-check reported problems (see above)" -ForegroundColor Yellow }
+}
+
 Write-Host "Done." -ForegroundColor Green
 Write-Host "  DLL:    $dll"
 Write-Host "  Game:   $GamePlugins"
 Write-Host "  Redist: $Redist"
+
+

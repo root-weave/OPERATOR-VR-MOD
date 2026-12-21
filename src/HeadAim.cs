@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -50,7 +50,7 @@ public class HeadAim : MonoBehaviour
     private void Update()
     {
         using var __t = ModTime.Measure("HeadAim");
-        if (!OpenXRBootstrap.IsRunning || Plugin.TouchControls.Value || !Plugin.HeadAimPitch.Value)
+        if (!OpenXRBootstrap.IsRunning || Plugin.TouchActive || !Plugin.HeadAimPitch.Value)
             return;
         // Not in menus or at the laptop (the pad drives the pointer there), nor when the game isn't in front.
         // Only while aiming down the sights: always on, it took up/down away from the pad's right stick, and the user
@@ -86,7 +86,7 @@ public class HeadAim : MonoBehaviour
             if (!_logged)
             {
                 _logged = true;
-                Plugin.Logger.LogInfo($"[HeadAim] Up/down aim follows the head (head {headPitch:0.0}°, game {gamePitch:0.0}°)");
+                Plugin.Logger.LogInfo($"[HeadAim] Up/down aim follows the head (head {headPitch:0.0}Â°, game {gamePitch:0.0}Â°)");
             }
         }
         catch (Exception e)
@@ -96,3 +96,4 @@ public class HeadAim : MonoBehaviour
         }
     }
 }
+
