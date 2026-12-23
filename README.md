@@ -54,7 +54,7 @@ That's it. BepInEx, the runtime and the native libraries are all included in the
 1. Extract the zip anywhere, or use `install.bat`.
 2. Put the contents into your OPERATOR folder (Steam -> OPERATOR -> Manage -> Browse local files), overwriting when asked.
 3. Launch OPERATOR normally. VR starts automatically about 30 seconds after launch.
-4. Controls: `F4` start/stop VR, `F9` stop VR, `F8` force keyboard/mouse even with Touch controllers, `F3` screenshot, `U` recenter (game key Head.RecenterKey).
+4. Controls: `F4` start/stop VR, `F9` stop VR, `F8` force keyboard/mouse even with Touch controllers, `F3` screenshot, recenter with `U` (keyboard) or **right grip + Y** (Touch controllers).
 
 ## Patchnotes (v1.6.0)
 
