@@ -14,6 +14,23 @@ Unzip it into your OPERATOR folder (or run `install.bat`) and launch the game.
 
 </div>
 
+## Starter controls (Touch controllers)
+
+The short version - the full map is in **Controls** below.
+
+| What you want | Do this |
+|---|---|
+| Move / turn | left stick / right stick |
+| Aim / shoot | left trigger / right trigger |
+| Pick a weapon | D-pad Up = primary, Down = second primary, Left = sidearm, Right = special |
+| Sight switch / chamber / next weapon / grenades | LeftBumper + D-pad Up / Down / Left / Right |
+| Reload / chamber / check magazine | X tap / X double-tap / X hold |
+| Toggle foregrip | left grip (hand near the front of the gun) |
+| Recenter the view | right grip + Y |
+| Zoom a scope (Elcan etc.) | RightBumper + right stick up/down |
+
+Hold semantics: tap = press, hold = keep pressed, double-tap = two quick presses.
+
 ## What this is
 
 OPERATOR VR MOD is an adapter of UnframeVR, the reusable VR framework for Unity IL2CPP HDRP games (the framework lives in its own repository). This project keeps its own name, history, version line and BepInEx plugin identity. It is a fork of the original OPERATOR VR MOD (v1.3.0) by @imhotg-dev.
