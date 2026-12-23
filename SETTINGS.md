@@ -16,7 +16,7 @@ Generated from the Config.Bind calls in src/Plugin.cs by settings-doc.ps1 - do n
 
 | Setting | Default | What it does |
 |---|---|---|
-| `StereoRenderMode` | `UnframeVR.Sdk.StereoRenderMode.MultiPass` | MultiPass renders each eye separately and works with the game's shaders. SinglePassInstanced is faster but only draws the left eye in this game. Takes effect the next time VR starts (F4). |
+| `StereoRenderMode` | `StereoRenderMode.MultiPass` | MultiPass renders each eye separately and works with the game's shaders. SinglePassInstanced is faster but only draws the left eye in this game. Takes effect the next time VR starts (F4). |
 | `RenderScale` | `0.8` | Size of each eye's image compared with what the headset asks for (0.3 to 1.5). Lower = faster but blurrier. Takes effect the next time VR starts (F4). |
 | `AntiAliasing` | `true` | If the game's anti-aliasing is off, use SMAA while VR runs (edges shimmer much more in VR). |
 | `AaMode` | `"Game"` | Anti-aliasing mode on the main camera while VR runs: Game (the game's own), None (sharpest, aliased), FXAA (soft), TAA (smooth but ghosts when you move - worst in VR), SMAA (sharp and cheap). Restored when VR stops. |
@@ -45,7 +45,7 @@ Generated from the Config.Bind calls in src/Plugin.cs by settings-doc.ps1 - do n
 | `GroundTessellation` | `false` | Keep the terrain material's tessellation (extra small bumps made on the graphics card) on the stand-in ground. |
 | `GroundUsesTerrainMaterial` | `true` | Draw the stand-in ground (used instead of Unity Terrain in VR) with the terrain's own material, which blends paths and grass smoothly. Turn off if the ground shows pink, black or invisible: it then uses one plain texture per patch instead. |
 | `FoliageOcclusionCulling` | `false` | Leave the tree/grass renderer's GPU occlusion culling on in VR. Off by default: it hides objects using the previous frame, which in VR is the other eye, so trees and grass popped in and out. |
-| `DepthSubmission` | `UnframeVR.Sdk.DepthSubmissionMode.None` | Whether each eye's depth image is sent to the VR runtime as well. None by default: in some levels the right eye stopped updating. Takes effect the next time VR starts (F4). |
+| `DepthSubmission` | `DepthSubmissionMode.None` | Whether each eye's depth image is sent to the VR runtime as well. None by default: in some levels the right eye stopped updating. Takes effect the next time VR starts (F4). |
 | `SkipExtraCameras` | `true` | While VR runs, stop other cameras (ones that render into textures, e.g. in-game screens) from rendering. In some levels one of them left the right eye frozen and the left eye flickering. |
 | `OnlineViewDistance` | `150` | Draw distance (metres) while other human players are in the game, where the processor is the limit. 0 keeps Rendering.ViewDistance. |
 | `OnlineLodScale` | `0.6` | While other human players are in the game, multiply the level-of-detail bias by this too (lower = far objects switch to simpler versions sooner). 1 = same as offline. |

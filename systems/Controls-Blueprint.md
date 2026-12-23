@@ -59,7 +59,7 @@ summary in `systems/Controls-Parity.md`).
 
 | ID | Item | Status | Where | Variable / switch | Unblock |
 |---|---|---|---|---|---|
-| H1 | Offer the Frame interaction profile natively | `ARMED` | `..\UnframeVR\src\UnframeVR.Core\OpenXRInputSetup.cs` | - | runtime must expose `XR_VALVE_frame_controller_interaction` |
+| H1 | Offer the Frame interaction profile natively | `ARMED` | `OpenXRInputSetup.cs` (framework source) | - | runtime must expose `XR_VALVE_frame_controller_interaction` |
 | H2 | Bind left D-pad, right X/Y/Menu, left View, bumpers | `ARMED` | same | - | H1 |
 | H3 | Retry bumper as shoulder when the path is rejected | `ARMED` | same | - | H1 |
 | H4 | All four face buttons live on the right hand | `ARMED` | `TouchKeys.Fallbacks` | - | H3 |
@@ -148,7 +148,7 @@ These are recorded so a later build can pick them up without re-derivation:
 
 - H5: if `thumbstick/touch` is "thumb on stick", using it as a thumbrest modifier will fight
   turning and walking. The structure allows changing the modifier button, but the binding
-  source itself lives in UnframeVR.
+  source itself lives in the framework.
 - H7: if the game also acts on the D-pad as a gamepad, the mod's mapping and the game's own
   action both fire. Resolving it needs a suppression point in the game's input layer, which is
   not yet located.

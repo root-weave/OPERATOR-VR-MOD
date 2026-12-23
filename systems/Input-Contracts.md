@@ -110,7 +110,7 @@ button resolved (fallback), is a layer suppressing it, is the action mapped.
 
 | Symptom | Cause | Resolution |
 |---|---|---|
-| Mod not loading, no VR | `UnframeVR.Sdk.dll` was built but not deployed | deploy all `UnframeVR.*.dll`; build.ps1/csproj fixed |
+| Mod not loading, no VR | a framework DLL was built but not deployed | deploy all framework DLLs; build.ps1/csproj fixed |
 | LeftGrip press broke ADS | LeftGrip added as a D-pad modifier, consuming the stick/trigger path | reverted; modifiers must not share a control with combat |
 | Walking stopped after Frame profile work | `ThumbrestTouch` bound to thumbstick touch, so holding the stick counted as a D-pad modifier | Frame thumbrest binding removed |
 | D-pad did nothing | Frame interaction profile not requested; SteamVR fell back to Oculus Touch (no D-pad) | request `XR_VALVE_frame_controller_interaction` before instance creation |

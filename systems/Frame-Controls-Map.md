@@ -21,7 +21,7 @@ Evidence: `journal/run-20261222-221410`, `journal/run-20261222-221904`, `BepInEx
 Bound but not yet exercised in a capture: `ViewButton` (left), `MenuButton` (right).
 No thumbrest exists on Frame: `ThumbrestTouch` is now deliberately unbound.
 
-## 2. OpenXR bindings the mod suggests (`UnframeVR/src/UnframeVR.Core/OpenXRInputSetup.cs`)
+## 2. OpenXR bindings the mod suggests (`OpenXRInputSetup.cs`)
 
 | Action | Usage | Left path | Right path |
 |---|---|---|---|

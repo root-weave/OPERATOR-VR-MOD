@@ -3,7 +3,7 @@
 ## Build & Deploy
 - **Build**: `build.ps1` now succeeds with **0 warnings, 0 errors** (was previously failing on logging guard)
 - **Deploy**: DLL deployed to `M:\SteamLibrary\steamapps\common\OPERATOR\BepInEx\plugins\OperatorVR`
-- **UnframeVR**: Core extracted to its own repository (`../UnframeVR/`); OPERATOR VR MOD now adopts UnframeVR as parent framework via `ProjectReference` in `OperatorVR.csproj`
+- **Framework**: the shared VR framework was extracted to its own repository; OPERATOR VR MOD now adopts it as parent framework via `ProjectReference` in `OperatorVR.csproj`
 - **Docs check**: `docs-check.ps1` passes (no unbound configs, no stale docs)
 
 ## Always‑Live Optics (MagnifierLive.cs)
@@ -29,7 +29,7 @@
 - Output: `stereo_output/stereo_pair.png` + `stereo_data.json`
 
 ## New Source Files
-- `src/OperatorXrHost.cs` — `IXrHost` adapter for UnframeVR (exposes mod config + LocalPlayer)
+- `src/OperatorXrHost.cs` – `IXrHost` adapter for the VR framework (exposes mod config + LocalPlayer)
 - `src/NearEyeProbe.cs` — always‑on probe, capped at 60 unique visible meshes within 0.6 m of the eye
 - `src/ControlProfile.cs`, `src/ControlSwitch.cs`, `src/VRInputProbe.cs` — control profiles and input probing
 - `systems/Controls.md`, `systems/Controls-Parity.md`, `systems/NVG.md`, `systems/Platform.md`, `systems/Pointer/Menus.md`, `systems/Bench UI.md`
@@ -49,7 +49,7 @@
 - **P3**: <1 FPS regression explained by uncapped per‑frame logging; the cap restores stability
 - **P4**: Filtered log contains all data/flow + trace lines; pure noise dropped
 - **P5**: Stereo model needs foveation offsets (0.580/0.417) + real eye images for correct alignment; nominal eye separation adjustable
-- **P6**: UnframeVR boundary respected — `OperatorXrHost` touches game knowledge only through `IXrHost` contracts
+- **P6**: framework boundary respected – `OperatorXrHost` touches game knowledge only through `IXrHost` contracts
 
 ## Checklist (DEVLOG)
 - ✅ Build 0 warnings / verified in game

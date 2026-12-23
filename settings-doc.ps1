@@ -18,6 +18,8 @@ foreach ($m in $matches)
     $section = $m.Groups[2].Value
     $key = $m.Groups[3].Value
     $default = $m.Groups[4].Value.Trim().TrimEnd('f')
+    # Cosmetic: show the enum member without the framework namespace in the public settings doc
+    $default = $default -replace 'UnframeVR\.Sdk\.', ''
     $descRaw = $m.Groups[5].Value
     $desc = (($descRaw -split '\s*\+\s*') | ForEach-Object { $_.Trim().Trim('"') }) -join ''
     $desc = ($desc -replace '\s+', ' ').Trim()

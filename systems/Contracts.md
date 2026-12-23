@@ -42,7 +42,7 @@ Legend: **Status** - enforced / verified / open. **Evidence** - code path, log l
 | C-V1 | VR injects through the OpenXR runtime the player selected (SteamVR by default). | verified | run-011803: vr=True |
 | C-V2 | Every controller profile the code relies on is requested before the OpenXR instance exists. | verified | Frame D-pad works |
 | C-V3 | The mod never starts the game without the owner's consent. | enforced | owner instruction |
-| C-V4 | A build is clean (0 errors) and deploys the complete DLL set (`UnframeVR.*` included). | enforced | `build.ps1` |
+| C-V4 | A build is clean (0 errors) and deploys the complete DLL set (framework DLLs included). | enforced | `build.ps1` |
 | C-V5| Per-frame work is capped and cached; no whole-scene scans every frame. | enforced | PRINCIPLES 12; `_logs` caps |
 | C-V6 | Debug logging is throttled and capped; a probe never runs every frame. | enforced | `_logs++ < 40` pattern |
 
