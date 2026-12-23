@@ -33,7 +33,7 @@ Hold semantics: tap = press, hold = keep pressed, double-tap = two quick presses
 
 ## What this is
 
-OPERATOR VR MOD is an adapter of UnframeVR, the reusable VR framework for Unity IL2CPP HDRP games (the framework lives in its own repository). This project keeps its own name, history, version line and BepInEx plugin identity. It is a fork of the original OPERATOR VR MOD (v1.3.0) by @imhotg-dev.
+OPERATOR VR MOD is an OpenXR-based VR mod for OPERATOR, built for Unity IL2CPP HDRP games. This project keeps its own name, history, version line and BepInEx plugin identity. It is a fork of the original OPERATOR VR MOD (v1.3.0) by @imhotg-dev.
 
 Play OPERATOR (Steam) in PC VR. The mod injects VR through the OpenXR runtime (SteamVR by default) and adapts the game's controls to VR controllers.
 
@@ -70,7 +70,7 @@ Status legend: **Restored** = it worked before and works again; **Working** = co
 | 10 | Scope camera re-enable | Fixed | A scope camera is re-enabled if the game turns it off while an optic is equipped. |
 | 11 | Dead code removed | Removed | `MagnifierLive.NearClip` had no caller; the artificial 30 cm near plane is gone (real-life rule: things in the way are in the way). |
 | 12 | No double-binding cleanups | Restored | One action = one input; one input = one action. Removed duplicates: X double-tap chamber re-added as single owner, D-pad slot holds, View double-tap ATAK. |
-| 13 | Build and deploy | Restored | `build.ps1` 0 warnings / 0 errors; all `UnframeVR.*.dll` deployed. |
+| 13 | Build and deploy | Restored | `build.ps1` 0 warnings / 0 errors; every required DLL deployed. |
 | 14 | Log parser | Working | `parse_log.ps1` extracts DATA/TRACE lines from BepInEx/Unity logs. |
 | 15 | Stereo model tools | Working | `stereo_model.py` builds the stereo pair + depth model, with eye-image alignment mode. |
 | 16 | Harness iteration tooling | Working | `harness.ps1`, `run-harness.ps1`, `iterate.ps1`, `dummy-vr-run.ps1`. |
