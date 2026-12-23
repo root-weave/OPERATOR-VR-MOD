@@ -40,10 +40,14 @@ Play OPERATOR (Steam) in PC VR. The mod injects VR through the OpenXR runtime (S
 ## Requirements
 
 - OPERATOR on Steam (the current game version).
-- BepInEx 6 (IL2CPP). The release zip includes a working BepInEx setup; for a manual setup use BepInEx be.794 or newer (x64 build).
-- A PC VR headset with an OpenXR runtime (tested: SteamVR).
-- Touch controllers or a gamepad (PS5 DualSense with the included layout).
+- A PC VR headset with an OpenXR runtime.
+- Touch controllers or a gamepad (optional - the PS5 layout is included).
 - A reasonably strong PC.
+
+That's it. BepInEx, the runtime and the native libraries are all included in the release zip - unzip it into your OPERATOR folder and play.
+
+<sub>For tinkerers setting up BepInEx by hand: use be.794 or newer (x64). On the Unity 6.7 patch, use a LibCpp2IL that reads IL2CPP metadata v112 (built from Cpp2IL PR #636) - the zip already ships a working one.</sub>
+
 
 ## Install
 
