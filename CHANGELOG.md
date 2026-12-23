@@ -29,7 +29,7 @@
 - Output: `stereo_output/stereo_pair.png` + `stereo_data.json`
 
 ## New Source Files
-- `src/OperatorXrHost.cs` – `IXrHost` adapter for the VR framework (exposes mod config + LocalPlayer)
+- `src/OperatorXrHost.cs` – host adapter for the VR layer (exposes mod config + LocalPlayer)
 - `src/NearEyeProbe.cs` — always‑on probe, capped at 60 unique visible meshes within 0.6 m of the eye
 - `src/ControlProfile.cs`, `src/ControlSwitch.cs`, `src/VRInputProbe.cs` — control profiles and input probing
 - `systems/Controls.md`, `systems/Controls-Parity.md`, `systems/NVG.md`, `systems/Platform.md`, `systems/Pointer/Menus.md`, `systems/Bench UI.md`
@@ -49,7 +49,7 @@
 - **P3**: <1 FPS regression explained by uncapped per‑frame logging; the cap restores stability
 - **P4**: Filtered log contains all data/flow + trace lines; pure noise dropped
 - **P5**: Stereo model needs foveation offsets (0.580/0.417) + real eye images for correct alignment; nominal eye separation adjustable
-- **P6**: framework boundary respected – `OperatorXrHost` touches game knowledge only through `IXrHost` contracts
+- **P6**: boundary respected – `OperatorXrHost` touches game knowledge only through a thin host interface
 
 ## Checklist (DEVLOG)
 - ✅ Build 0 warnings / verified in game

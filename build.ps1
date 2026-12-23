@@ -86,7 +86,7 @@ $unframeDlls = Get-ChildItem (Join-Path $OutDir "UnframeVR.*.dll") -ErrorAction 
 if ($unframeDlls) {
     $unframeDlls | ForEach-Object { Copy-Item $_.FullName $Redist -Force }
 } else {
-    Write-Host "Warning: missing UnframeVR.*.dll (framework assemblies)" -ForegroundColor Yellow
+    Write-Host "Warning: missing framework assemblies" -ForegroundColor Yellow
 }
 foreach ($name in @("Unity.XR.Management.dll", "Unity.XR.OpenXR.dll", "Unity.XR.CoreUtils.dll")) {
     $src = Join-Path $Managed $name

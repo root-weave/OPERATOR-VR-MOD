@@ -84,7 +84,7 @@ foreach ($name in $required) {
     }
 }
 
-# Ensure every UnframeVR.*.dll built is deployed (catches missing transitive framework DLLs)
+# Ensure every framework DLL built is deployed (catches missing transitive framework DLLs)
 if (Test-Path $out) {
     $builtUnframe = Get-ChildItem (Join-Path $out "UnframeVR.*.dll") -ErrorAction SilentlyContinue
     foreach ($b in $builtUnframe) {

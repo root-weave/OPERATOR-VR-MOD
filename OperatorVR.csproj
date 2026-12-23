@@ -25,7 +25,7 @@
   <ItemGroup>
     <Compile Remove="decompiled\**" />
 	<Compile Remove="decompiled2\**" />
-    <!-- the UnframeVR framework tree is its own repository -->
+    <!-- the shared VR framework tree is its own repository -->
   </ItemGroup>
 
   <!-- The reusable framework core (game-agnostic), in its own repository. -->

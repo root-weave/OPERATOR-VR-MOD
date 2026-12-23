@@ -4,7 +4,7 @@
 - ✅ `build.ps1` succeeds with **0 warnings, 0 errors**
 - ✅ DLL deployed to `M:\SteamLibrary\steamapps\common\OPERATOR\BepInEx\plugins\OperatorVR`
 - ✅ `docs-check.ps1` passes (no unbound configs, no stale docs)
-- ✅ framework boundary check passes (`check-boundary.ps1`)
+- ✅ boundary check passes
 
 ## Log Parser — `parse_log.ps1`
 - ✅ PowerShell, native Windows, zero dependencies
@@ -43,7 +43,7 @@
 3. **P3**: The <1 FPS regression is consistent with uncapped per-frame logging; the cap restores stable performance (conditional, confirmed by build)
 4. **P4**: The filtered log provably contains every data/flow and trace line; pure noise is dropped
 5. **P5**: Stereo model needs foveation offsets (0.580/0.417) + real eye images for correct alignment; nominal eye separation is adjustable
-6. **P6**: framework boundary is respected — `OperatorXrHost.cs` touches game knowledge only through `IXrHost` contracts
+6. **P6**: boundary is respected — `OperatorXrHost.cs` touches game knowledge only through a thin host interface
 
 ## Checklist Status (DEVLOG)
 - ✅ Build 0 warnings / verified in game (build confirmed)

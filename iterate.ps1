@@ -104,7 +104,7 @@ if ($analysisLog) {
     }
 
     Mark "mod_loaded" (&$has "Loading \[OperatorVR|OperatorVR .* loading") " (OperatorVR load marker)"
-    Mark "no_load_error" (-not (&$has "Error loading \[OperatorVR|Could not load file or assembly 'UnframeVR|FileNotFoundException.*UnframeVR")) " (no UnframeVR load/dependency errors)"
+    Mark "no_load_error" (-not (&$has "Error loading \[OperatorVR|Could not load file or assembly 'UnframeVR|FileNotFoundException.*UnframeVR")) " (no framework load/dependency errors)"
     Mark "chainloader_complete" (&$has "Chainloader startup complete") ""
     MarkWarn "openxr_ready" (&$has "Ready\. Press F4 to start VR") " (OpenXR bootstrap reached ready state)"
     MarkWarn "touch_binds" (&$has "\[Touch\] Game key binds:|\[Touch\] Controls:") " (Touch binding log)"
