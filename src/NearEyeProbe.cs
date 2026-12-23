@@ -52,9 +52,15 @@ public class NearEyeProbe : MonoBehaviour
                     continue;
                 _seen.Add(r.Pointer);
                 _logs++;
+                // Camera space is what matters: +z is in front of the eye, and anything nearer than the
+                // near clip plane cannot be drawn. Bounds centre, so a big mesh can still contain the eye.
+                var local = cam.transform.InverseTransformPoint(b.center);
+                var inside = b.Contains(eye);
                 Plugin.Logger.LogInfo($"[NearEye] visible mesh within {d:0.00} m of the eye: '{r.name}' " +
                                       $"shader '{(r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "-")}' " +
-                                      $"size {b.size.x:0.00}x{b.size.y:0.00}x{b.size.z:0.00} @ {LaptopDiagnostics.Path(r.transform)}");
+                                      $"size {b.size.x:0.00}x{b.size.y:0.00}x{b.size.z:0.00} " +
+                                      $"camera-space ({local.x:+0.00;-0.00}, {local.y:+0.00;-0.00}, {local.z:+0.00;-0.00})" +
+                                      $"{(inside ? " eye-inside-bounds" : "")} @ {LaptopDiagnostics.Path(r.transform)}");
             }
         }
         catch (Exception e)

@@ -63,5 +63,15 @@
       "visible": true
     }
   ],
-  "alignment": null
+  "alignment": {
+    "eye_separation_used_m": 0.035,
+    "object_shifts_px": {
+      "player_head": 27,
+      "gun_barrel": 35,
+      "scope_lens": 42,
+      "env_crate": 10
+    },
+    "average_shift_px": 28.5,
+    "note": "Average u-shift between renders and actual images: 28.5 px. Adjust --eye-separation by ~0.2850 m for 1 px change at 1 m depth."
+  }
 }

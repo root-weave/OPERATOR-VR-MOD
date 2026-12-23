@@ -16,8 +16,8 @@ internal sealed class OperatorXrHost : IXrHost
     public bool AutoStart => Plugin.AutoStart.Value;
     public float AutoStartDelay => Plugin.AutoStartDelay.Value;
     public bool PauseInMainMenu => Plugin.PauseInMainMenu.Value;
-    public OpenXRNative.RenderMode RenderMode => Plugin.StereoRenderMode.Value;
-    public OpenXRNative.DepthSubmissionMode DepthSubmission => Plugin.DepthSubmission.Value;
+    public StereoRenderMode RenderMode => Plugin.StereoRenderMode.Value;
+    public DepthSubmissionMode DepthSubmission => Plugin.DepthSubmission.Value;
     public float RenderScale => Plugin.RenderScale.Value;
     public string Runtime => Plugin.Runtime.Value;
     public string ActionSetName => "operatorvr";

@@ -106,3 +106,14 @@ and especially mid-debug:
     system is active, and let the log accumulate entries that the user can review
     after the session. Never make observation conditional on a value that answers
     the question you're trying to answer.
+
+26. **Follow the data path, not the symptom.** For any visual or state bug, write
+    down producer -> buffer -> consumer before changing a mask, a near plane or a
+    material. A fix at the wrong layer is a guess even when it compiles.
+27. **Never take over an output you do not own.** If you repoint a texture, a mask,
+    a layer or a material that another system writes, name its producer, say why,
+    and restore it. Knowing the producer comes before taking the value.
+28. **External state is part of the build.** Config files, deployed DLLs and a
+    running game process are inputs to your change. Inspect them before concluding
+    that a change did nothing.
+

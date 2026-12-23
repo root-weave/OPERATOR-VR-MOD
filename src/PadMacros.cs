@@ -179,14 +179,24 @@ public class PadMacros : MonoBehaviour
         try { return _me != null ? _me.activeWeapon : null; } catch { return null; }
     }
 
-    private static Weapon WeaponIn(PlayerNetworking p, PlayerNetworking.WeaponSlot slot) => slot switch
+    // The slots hold WeaponBase now (V10): a straight (Weapon) cast threw InvalidCastException for
+    // weapons that are not Weapon (e.g. the TT 2011). Use the interop TryCast and skip anything else.
+    private static Weapon WeaponIn(PlayerNetworking p, PlayerNetworking.WeaponSlot slot)
     {
-        PlayerNetworking.WeaponSlot.Primary => (Weapon)p.primaryWeapon,
-        PlayerNetworking.WeaponSlot.SecondPrimary => (Weapon)p.secondPrimaryWeapon,
-        PlayerNetworking.WeaponSlot.Secondary => (Weapon)p.secondaryWeapon,
-        PlayerNetworking.WeaponSlot.SpecialPurpose => (Weapon)p.specialPurposeWeapon,
-        _ => null,
-    };
+        try
+        {
+            var w = slot switch
+            {
+                PlayerNetworking.WeaponSlot.Primary => p.primaryWeapon,
+                PlayerNetworking.WeaponSlot.SecondPrimary => p.secondPrimaryWeapon,
+                PlayerNetworking.WeaponSlot.Secondary => p.secondaryWeapon,
+                PlayerNetworking.WeaponSlot.SpecialPurpose => p.specialPurposeWeapon,
+                _ => null,
+            };
+            return w != null ? w.TryCast<Weapon>() : null;
+        }
+        catch { return null; }
+    }
 
     // Console-style run: Controls.RunKey (O by default: the PS5 layout sends it on a left-stick click; the game doesn't
     // use it) starts running (Left Shift held, the game's Run), and running stops by itself once you stop moving
@@ -399,7 +409,7 @@ public class PadMacros : MonoBehaviour
         {
             var aimingNow = false;
             try { var me = _zoomMe ?? s_zoomPlayer; aimingNow = me != null && me.isADS; } catch { }
-            Plugin.Logger.LogInfo($"[Pad] Sight switch pressed (left thumbrest + right stick up), aiming {aimingNow}");
+            Plugin.Logger.LogInfo($"[Pad] Sight switch pressed (D-pad up), aiming {aimingNow}");
         }
 
         var all = UnityEngine.Object.FindObjectsByType(Il2CppInterop.Runtime.Il2CppType.Of<FlipSightBehavior>(), FindObjectsSortMode.None);
@@ -411,9 +421,9 @@ public class PadMacros : MonoBehaviour
             var w = f.GetComponentInParent<Weapon>();
             if (w == null || !w.l_isEquiped)
                 continue;                                   // the same check the game makes: only the gun in hand
-            if (_flipLogged.Add(f.name))
-                Plugin.Logger.LogInfo($"[Pad] Magnifier '{f.name}' on '{w.name}' (flipped now: {f.TargetIndex != f.StowedIndex})");
+            var wasUp = f.TargetIndex != f.StowedIndex;
             SetFlipped(f, f.TargetIndex == f.StowedIndex);
+            Plugin.Logger.LogInfo($"[Pad] Magnifier '{f.name}' on '{w.name}': {(wasUp ? "up -> down" : "down -> up")}");
             return;
         }
         // 2026-11-04: the HK416D's G33 magnifier ('WilcoxMount_Topbase') was there but D-pad up said "no flip-up
@@ -436,11 +446,8 @@ public class PadMacros : MonoBehaviour
             SetFlipped(f, f.TargetIndex == f.StowedIndex);   
             return;
         }
-        // No magnifier: a scope with a zoom switch (ScopeInputSetter.ZoomMode Toggle, e.g. the Elcan SpecterDR 1x-4x).
-        // The game switches it the same way as the magnifier (ZoomOptics = Left Alt held + mouse wheel: up sets
-        // zoomToggled, down clears it) and sets the magnification from zoomToggled each frame; D-pad up toggles it
-        if (ToggleScopeZoom())
-            return;
+        // No magnifier. Variable-optic zoom is NOT toggled here: it has one owner, the continuous
+        // zoom layer (RightBumper + right stick -> ZoomOptics + mouse wheel).
         if (_flipLogged.Add("(none)"))
             Plugin.Logger.LogInfo("[Pad] Sight switch: no flip-up magnifier or zoom switch on the gun in hand");
     }

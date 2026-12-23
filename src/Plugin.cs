@@ -14,7 +14,7 @@ public class Plugin : BasePlugin
     public const string Version = "1.6.0";
 
     internal static ManualLogSource Logger;
-    internal static ConfigEntry<OpenXRNative.RenderMode> StereoRenderMode;
+    internal static ConfigEntry<StereoRenderMode> StereoRenderMode;
     internal static ConfigEntry<bool> SkipExtraCameras;
     internal static ConfigEntry<float> RenderScale;
     internal static ConfigEntry<bool> AntiAliasing;
@@ -39,7 +39,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<bool> AutoHoldBreath;
     internal static ConfigEntry<string> BenchAutoOpenName, BenchAutoOpenAt;
     internal static ConfigEntry<int> SunShadowFrames;
-    internal static ConfigEntry<bool> GpuAudit, IdleSuppressionOff, GpuSpikeWatch, LookPreview, NoHaze, ManualReload;
+    internal static ConfigEntry<bool> GpuAudit, IdleSuppressionOff, GpuSpikeWatch, LookPreview, NoHaze, ManualReload, BetterVolumetricFogOff;
     internal static ConfigEntry<float> WaistMagDrop, WaistMagSide, WaistMagForward, ManualReloadSpeed;
     internal static ConfigEntry<bool> WeaponBenchOnTop;
     internal static ConfigEntry<float> BenchGunSize;
@@ -51,6 +51,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<string> MenuClickButton;
     internal static ConfigEntry<bool> GazeDot;
     internal static ConfigEntry<bool> Diagnostics;
+    internal static ConfigEntry<bool> HarnessDebug;
     internal static ConfigEntry<bool> PadRangeSwitch;
     internal static ConfigEntry<bool> FlipWithSightSwitch, DarkMagnifierAside, KeepMagnifierLive;
     internal static ConfigEntry<bool> SharpScopes, ScopeGuard;
@@ -84,7 +85,8 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<string> ControlProfileSetting;
     internal static ConfigEntry<string> TouchMap;
     internal static ConfigEntry<string> TouchDoubleTap, TouchHold;
-    internal static ConfigEntry<string> TouchDpadButton, TouchLeftDpadButton;
+    internal static ConfigEntry<string> TouchDpadButton, TouchLeftDpadButton, TouchAltButton, TouchAltMap;
+    internal static ConfigEntry<string> TouchLeftDpadFallbackButton, PhysicalDpadMode;
     internal static ConfigEntry<string> VoiceMic;
     internal static ConfigEntry<float> TouchTurnSpeed;
     internal static ConfigEntry<float> TouchLookUpDown;
@@ -104,7 +106,7 @@ public class Plugin : BasePlugin
     internal static ConfigEntry<float> AutoAdsDistance, AutoAdsAngle;
     internal static ConfigEntry<float> HapticsShot, HeadLeanAngle, LeanSpeed, MagLabelHeight;
     internal static ConfigEntry<bool> VirtualStockToggle;
-    internal static ConfigEntry<OpenXRNative.DepthSubmissionMode> DepthSubmission;
+    internal static ConfigEntry<DepthSubmissionMode> DepthSubmission;
     internal static ConfigEntry<bool> PositionalTracking;
     internal static ConfigEntry<bool> UseGamePitch;
     internal static ConfigEntry<bool> FixUpsideDown;
@@ -129,7 +131,7 @@ public class Plugin : BasePlugin
         Logger.LogInfo($"{Name} {Version} loading");
 
         // The game's shaders lack single-pass instanced variants (only the left eye draws), so default to multi-pass
-        StereoRenderMode = Config.Bind("Rendering", "StereoRenderMode", OpenXRNative.RenderMode.MultiPass,
+        StereoRenderMode = Config.Bind("Rendering", "StereoRenderMode", UnframeVR.Sdk.StereoRenderMode.MultiPass,
             "MultiPass renders each eye separately and works with the game's shaders. " +
             "SinglePassInstanced is faster but only draws the left eye in this game. Takes effect the next time VR starts (F4).");
 
@@ -228,7 +230,7 @@ public class Plugin : BasePlugin
             "Leave the tree/grass renderer's GPU occlusion culling on in VR. Off by default: it hides objects using the " +
             "previous frame, which in VR is the other eye, so trees and grass popped in and out.");
 
-        DepthSubmission = Config.Bind("Rendering", "DepthSubmission", OpenXRNative.DepthSubmissionMode.None,
+        DepthSubmission = Config.Bind("Rendering", "DepthSubmission", UnframeVR.Sdk.DepthSubmissionMode.None,
             "Whether each eye's depth image is sent to the VR runtime as well. None by default: in some levels the " +
             "right eye stopped updating. Takes effect the next time VR starts (F4).");
 
@@ -304,21 +306,39 @@ public class Plugin : BasePlugin
             "chamber a round, Left Shift + T in order, as ManualReloadKey).");
         // Y double tap = the game's menu: the left menu button doesn't reach the game under SteamVR/Virtual Desktop
         TouchDoubleTap = Config.Bind("Controls", "TouchDoubleTap",
-            "X=LeftShift+T, Y=Hold:Tab, LeftDpadRight=LeftShift+T, B=Hold:Space",
+            "X=LeftShift+T, Y=Hold:Tab, B=Hold:Space, DpadUp=Alpha2, DpadLeft=Alpha1, DpadRight=Alpha3, " +
+            "DpadDown=Alpha4, LeftStickClick=Mouse3, RightStickClick=Mouse4, View=P",
             "Touch button = keys pressed together when you double-tap it (instead of its normal action on the second tap). " +
             "Keys use Unity names joined with +, e.g. LeftShift+T, LeftControl+R, Mouse2. Hold: in front (B=Hold:Space, " +
             "vault) keeps them down while the button stays held (at least 0.6 s). Separate entries with commas.");
-        TouchHold = Config.Bind("Controls", "TouchHold", "B=Space, A=Mouse3",
+        TouchHold = Config.Bind("Controls", "TouchHold", "B=Space, DpadDown=Hold:R",
             "Touch button = keys tapped when you hold it down (instead of holding its own action), e.g. B=Space: tap B " +
             "crouches, hold B kicks. Keys as in TouchDoubleTap. Separate entries with commas.");
         TouchDpadButton = Config.Bind("Controls", "TouchDpadButton", "LeftThumbrest",
             "Hold this Touch button to make the right stick a virtual D-pad (DpadUp/Down/Left/Right in TouchMap); the " +
             "right stick doesn't turn you while it's held. LeftThumbrest = left thumb resting on its thumbrest; " +
-            "LeftGrip also works. Don't also map it in TouchMap. Empty = no virtual D-pad.");
+            "LeftGrip also works. Don't also map it in TouchMap. Empty = no virtual D-pad. " +
+            "When a physical D-pad is detected (Steam Frame, PhysicalDpadMode=Auto), the real D-pad is used directly instead.");
         TouchLeftDpadButton = Config.Bind("Controls", "TouchLeftDpadButton", "RightThumbrest",
             "Hold this Touch button to make the left stick a second virtual D-pad (LeftDpadUp/Down/Left/Right in " +
             "TouchMap); you don't walk while it's held. RightThumbrest = right thumb resting on its thumbrest. " +
             "Empty = no left virtual D-pad.");
+        TouchLeftDpadFallbackButton = Config.Bind("Controls", "TouchLeftDpadFallbackButton", "LeftBumper",
+            "The second D-pad layer button used when TouchLeftDpadButton is not on this controller (Steam Frame has a " +
+            "left D-pad and a left bumper, not a right thumbrest). Empty = no fallback layer.");
+        TouchAltButton = Config.Bind("Controls", "TouchAltButton", "RightBumper",
+            "Hold this button for the alt layer: the buttons in TouchAltMap do their alt action instead of their normal " +
+            "one while it is held (Steam Frame's right bumper). Empty = no alt layer.");
+        TouchAltMap = Config.Bind("Controls", "TouchAltMap",
+            "A=FlashlightsToggle, Y=LasersToggle, X=Inspect, B=CantWeapon, DpadUp=ScopeZeroUp, " +
+            "DpadDown=ScopeZeroDown, DpadLeft=ReticleBrightnessDecrease, DpadRight=ReticleBrightnessIncrease, " +
+            "LeftStickClick=ToggleBipod, RightStickClick=DropWeapon, Menu=OpenATAK, View=TogglePhotoUI, " +
+            "LeftBumper=HelmetLights",
+            "Button = game action while TouchAltButton is held (same button names as TouchMap, same action names as " +
+            "the game's). The normal action is suppressed while the alt one is held. Separate entries with commas.");
+        PhysicalDpadMode = Config.Bind("Controls", "PhysicalDpadMode", "Auto",
+            "Whether DpadUp/Down/Left/Right read the left controller's real D-pad: Auto (use it when the controller " +
+            "offers one), On (always try) or Off (always use the stick-based virtual D-pads).");
         TouchTurnSpeed = Config.Bind("Controls", "TouchTurnSpeed", 900f,
             "How fast the right stick turns you (mouse pixels per second at full tilt).");
         TouchLookUpDown = Config.Bind("Controls", "TouchLookUpDown", 0f,
@@ -558,6 +578,10 @@ public class Plugin : BasePlugin
         HazeThinning = Config.Bind("Rendering", "HazeThinning", 4f,
             "In VR, make the game's haze this many times thinner: near and mid-range look clear and colourful, the far " +
             "distance stays gently softened (hides shimmering trees and the draw-distance edge). 1 = the game's haze.");
+        BetterVolumetricFogOff = Config.Bind("Rendering", "BetterVolumetricFogOff", true,
+            "In VR, force the game's volumetric fog system (BetterVolumetricFog) to skip its passes. In the current game " +
+            "build its FogInject compute kernels fail to load, which can smear fog over the whole view; with this off the " +
+            "game's fog runs as it does flat. Restored when VR stops.");
         LookPreview = Config.Bind("Rendering", "LookPreview", false,
             "Once per game, 40 s into the first mission in VR, show four looks for 8 s each (twice), labelled in the " +
             "headset: 1 normal, 2 no haze (fog off), 3 raw colours (post-processing off), 4 both. Then back to normal.");
@@ -577,6 +601,9 @@ public class Plugin : BasePlugin
         Diagnostics = Config.Bind("General", "Diagnostics", false,
             "Extra test tools used while building the mod (menu/laptop/interaction logging, the unused virtual gamepad). " +
             "Off for speed. Takes effect at the next game start.");
+        HarnessDebug = Config.Bind("Diagnostics", "HarnessDebug", false,
+            "Harness debug mode for live run capture: emits periodic [Harness] heartbeat lines (VR/profile/dpad/foregrip/fps) " +
+            "and enables the VR input probe. Low overhead (one line every 5s) and designed for .\\run-harness.ps1 -SkipBuild -SkipLaunch.");
         ScopeGuard = Config.Bind("Rendering", "ScopeGuard", true,
             "In VR, while you aim, keep the sight working: if the game aims through a hidden sight it switches sights, " +
             "and if the scope you're looking through has its camera off it switches it on (a black scope picture).");
@@ -808,8 +835,12 @@ public class Plugin : BasePlugin
         // game, so it's only added with diagnostics on)
         if (Diagnostics.Value)
             TryAdd(typeof(TouchGamepad));
-        if (Diagnostics.Value)
+        if (Diagnostics.Value || HarnessDebug.Value)
             TryAdd(typeof(VRInputProbe));
+        // Always added; no-ops unless Diagnostics.HarnessDebug is on (so it can be toggled live via config).
+        TryAdd(typeof(HarnessDebugProbe));
+        // Harness-only: dumps the scope camera's texture to PNG so artifacts can be inspected as images.
+        TryAdd(typeof(ScopeDump));
         TryAdd(typeof(TouchKeys));
 
         // Controller vibration: each shot, and short buzzes as feedback
@@ -840,7 +871,9 @@ public class Plugin : BasePlugin
         TryAdd(typeof(StatusHud));
         TryAdd(typeof(ColourBoost));
         TryAdd(typeof(NightVision));
-        TryAdd(typeof(NearEyeProbe));
+        // Near-eye mesh probe is noisy; only enable for explicit diagnostics/harness capture.
+        if (Diagnostics.Value || HarnessDebug.Value)
+            TryAdd(typeof(NearEyeProbe));
 
         // Temporary: logs what laptop clicks hit
         if (Diagnostics.Value)

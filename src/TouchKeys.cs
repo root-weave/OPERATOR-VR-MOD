@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime;
 using UnityEngine;
 using UnityEngine.XR;
+using Gamepad = UnityEngine.InputSystem.Gamepad;
 
 namespace OperatorVR;
 
@@ -92,15 +93,60 @@ public class TouchKeys : MonoBehaviour
 
     // Not on the weapon bench: there the right stick turns the weapon and scrolls, and a left thumb resting on its
     // thumbrest made it a D-pad instead (2026-11-04; the D-pad is wanted in play only)
-    private static bool DpadHeld() => !WeaponBench.Open && Held(Plugin.TouchDpadButton.Value);
+    // Either thumbrest works as the modifier (cross-hand is non-obvious on Touch controllers).
+    private static bool DpadHeld() =>
+        !WeaponBench.Open && (Held(Plugin.TouchDpadButton.Value) || Held(Plugin.TouchLeftDpadButton.Value));
+
+    // The automatic vehicle layer: while seated, the stick already drives (W/S/A/D) and these
+    // take the remaining vehicle keys. Detection is the game's own PlayerNetworking.InVehicle.
+    private const string VehicleMap =
+        "A=VehicleShiftUp, B=VehicleShiftDown, X=VehicleHandbrake, Y=VehicleBoost, View=VehicleCycleCamera";
+
+    private static float s_nextVehicleCheck;
+    private static bool s_inVehicle;
+
+    private static bool InVehicle()
+    {
+        if (Time.unscaledTime < s_nextVehicleCheck)
+            return s_inVehicle;
+        s_nextVehicleCheck = Time.unscaledTime + 0.5f;
+        try
+        {
+            var p = LocalPlayer.Get();
+            s_inVehicle = false;
+            if (p != null)
+            {
+                // InVehicle lives on the player in this game build, but keep it by name so a
+                // patch renaming or moving it only turns the layer off instead of breaking.
+                var t = p.GetType();
+                var prop = t.GetProperty("InVehicle");
+                if (prop != null)
+                    s_inVehicle = (bool)prop.GetValue(p);
+                else
+                {
+                    var field = t.GetField("InVehicle");
+                    if (field != null)
+                        s_inVehicle = (bool)field.GetValue(p);
+                }
+            }
+        }
+        catch { s_inVehicle = false; }
+        return s_inVehicle;
+    }
+
+    private static bool AltHeld() => Held(Plugin.TouchAltButton.Value);
+
+    private static bool HasEntry(List<Mapping> list, string button) =>
+        list.Exists(m => string.Equals(m.Button, button, StringComparison.OrdinalIgnoreCase));
 
     private static bool LeftDpadHeld()
     {
-        if (Held(Plugin.TouchLeftDpadButton.Value))
+        // Either thumbrest works as modifier (cross-hand combo is non-obvious).
+        if (Held(Plugin.TouchLeftDpadButton.Value) || Held(Plugin.TouchDpadButton.Value))
             return true;
-        // One-D-pad hardware (Steam Frame): the configured layer button may not exist, so the left bumper
-        // doubles as the second layer while a real D-pad is present
-        return PhysicalDpadPresent() && Held("LeftBumper");
+        // One-D-pad hardware (Steam Frame): the configured layer button may not exist, so the fallback
+        // button (left bumper by default) doubles as the second layer while a real D-pad is present
+        return PhysicalDpadPresent() && Held(Plugin.TouchLeftDpadFallbackButton.Value);
     }
 
     private static bool Held(string button)
@@ -118,6 +164,8 @@ public class TouchKeys : MonoBehaviour
     }
 
     private readonly List<Mapping> _map = new();
+    private readonly List<Mapping> _altMap = new();
+    private readonly List<Mapping> _vehicleMap = new();
     private readonly Dictionary<string, Mapping> _interactTwins = new(StringComparer.OrdinalIgnoreCase);
     private readonly Mapping[] _walk = new Mapping[4]; // forward, back, left, right
     private float _nextBindRead;
@@ -199,8 +247,18 @@ public class TouchKeys : MonoBehaviour
                     }
 
             var autoAds = UpdateAutoAds(right, inMenu);
+            var altOn = AltHeld();
+            var vehOn = InVehicle();
             foreach (var m in _map)
             {
+                // A layer's button takes over while its layer is held (alt) or while driving (vehicle).
+                // The right grip + Y chord owns Y too (recenter), so Y does nothing else then.
+                if ((altOn && HasEntry(_altMap, m.Button)) || (vehOn && HasEntry(_vehicleMap, m.Button)) ||
+                    (RightGripDown() && string.Equals(m.Button, "Y", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Set(m, false);
+                    continue;
+                }
                 if (autoAds && string.Equals(m.Action, "Aim", StringComparison.OrdinalIgnoreCase))
                 {
                     UpdateButton(m, true);
@@ -229,6 +287,26 @@ public class TouchKeys : MonoBehaviour
                 UpdateButton(m, IsPressed(m.Button));
             }
 
+            // Alt layer (right bumper held; off while driving) and the automatic vehicle layer.
+            // Plain Set: these layers must not inherit the base buttons' double-tap state machines.
+            foreach (var a in _altMap)
+                Set(a, altOn && !vehOn && !(RightGripDown() && string.Equals(a.Button, "Y", StringComparison.OrdinalIgnoreCase)) && IsPressed(a.Button));
+            foreach (var v in _vehicleMap)
+                Set(v, vehOn && IsPressed(v.Button));
+
+            // Foregrip toggle on the left grip. Polled here on purpose: nothing maps "LeftGrip",
+            // so IsPressed("LeftGrip") is never called and the toggle must read the device itself.
+            if (Plugin.TouchActive && Plugin.FreeLeftHand.Value && !ManualReload.TakesLeftGrip)
+            {
+                var gripDev = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+                var gripDown = gripDev.isValid && XRFeature.Float(gripDev.deviceId, "Grip", out var gripValue) && gripValue > 0.5f;
+                LeftGripToggles(gripDown);
+            }
+            else
+            {
+                LeftGripToggles(false);
+            }
+
             // Left stick: walk keys, past a third of the way (not while it's the left virtual D-pad)
             var stick = LeftDpadHeld() ? Vector2.zero : Stick(left);
             Set(_walk[0], stick.y > 0.35f);
@@ -238,7 +316,29 @@ public class TouchKeys : MonoBehaviour
 
             // Right stick turns; the hand aims. Not while a menu or laptop screen takes the mouse, nor while the
             // right stick is the virtual D-pad
-            var look = DpadHeld() ? Vector2.zero : Stick(right);
+            // Continuous zoom layer: RightBumper + right stick sends the game's ZoomOptics key (LeftAlt)
+            // with mouse-wheel notches, the game's own zoom path. The stick doesn't turn while it does.
+            var zoomLayer = Plugin.TouchControls.Value && !inMenu && !WeaponBench.Open && AltHeld();
+            var zoomY = zoomLayer ? Stick(right).y : 0f;
+            var zoomActive = zoomLayer && Mathf.Abs(zoomY) > 0.3f;
+            if (zoomActive)
+            {
+                if (!_zoomAltDown) { Press((int)KeyCode.LeftAlt, true); _zoomAltDown = true; }
+                _zoomAcc += zoomY * 8f * Time.unscaledDeltaTime;
+                while (Mathf.Abs(_zoomAcc) >= 1f)
+                {
+                    var up = _zoomAcc > 0f;
+                    _zoomAcc -= up ? 1f : -1f;
+                    Mouse(MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)(up ? 120 : -120)));
+                }
+            }
+            else
+            {
+                _zoomAcc = 0f;
+                if (_zoomAltDown) { Press((int)KeyCode.LeftAlt, false); _zoomAltDown = false; }
+            }
+
+            var look = (DpadHeld() || zoomActive) ? Vector2.zero : Stick(right);
             // On the weapon bench the right stick's left/right turns the weapon round
             if (WeaponBench.Open && Mathf.Abs(look.x) > 0.15f)
                 WeaponBench.SpinInput += look.x * Plugin.BenchSpinSpeed.Value * Time.unscaledDeltaTime;
@@ -247,7 +347,6 @@ public class TouchKeys : MonoBehaviour
             UpdateMenuScroll(inMenu ? look.y : 0f);
             UpdateHeadLean(inMenu);
             UpdateHoldRecenter(right, inMenu);
-            UpdateStickRecenter(right);
             UpdateSway(Plugin.HandAimNoSway.Value && (Plugin.HandAimPitch.Value || Plugin.HandAimYaw.Value));
             StockOn = _stockOn && Time.unscaledTime - _stockLastCall < 0.5f;
             var curve = look.sqrMagnitude > 0.15f * 0.15f ? look * look.magnitude : Vector2.zero; // finer near the centre
@@ -979,9 +1078,10 @@ public class TouchKeys : MonoBehaviour
         // second the right grip recenters instead (UpdateHoldRecenter; the user chose it, 2026-11-10)
         if (button && !_stockButtonWas)
             _stockPressStart = Time.unscaledTime;
+        // (The right grip no longer recenters by itself - that is the grip + Y chord now - so a
+        // release always toggles the stock after the debounce; _gripRecentered still guards a chord press.)
         var pressedNow = Plugin.VirtualStockToggle.Value
-            ? !button && _stockButtonWas && Time.unscaledTime - _stockPressStart < HoldRecenterTime && !_gripRecentered &&
-              Time.unscaledTime - _stockToggledAt > 0.4f
+            ? !button && _stockButtonWas && !_gripRecentered && Time.unscaledTime - _stockToggledAt > 0.4f
             : button && !_stockButtonWas && Time.unscaledTime - _stockToggledAt > 0.4f;
         if (pressedNow)
         {
@@ -1121,24 +1221,81 @@ public class TouchKeys : MonoBehaviour
     // LeftDpad* use the same D-pad while their layer button (or the left bumper) is held.
     private static bool s_physDpadFound, s_physDpadHinted;
     private static float s_nextPhysCheck;
+    internal static bool PhysicalDpadDetected => s_physDpadFound;
+
+    private static XRNode s_physDpadNode = XRNode.LeftHand;
+    private static bool s_physDpadAnalog;
+    private static bool s_dpadFromGamepad;
 
     private static bool PhysicalDpadPresent()
     {
+        var mode = Plugin.PhysicalDpadMode.Value?.Trim() ?? "Auto";
+        if (string.Equals(mode, "Off", StringComparison.OrdinalIgnoreCase))
+            return s_physDpadFound = false;
         if (Time.unscaledTime < s_nextPhysCheck)
             return s_physDpadFound;
         s_nextPhysCheck = Time.unscaledTime + 2f;
-        var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-        var found = left.isValid &&
-                    (XRFeature.Bool(left.deviceId, "DpadUp", out _) || XRFeature.Bool(left.deviceId, "DpadDown", out _) ||
-                     XRFeature.Bool(left.deviceId, "DpadLeft", out _) || XRFeature.Bool(left.deviceId, "DpadRight", out _));
+
+        bool HasDpadButtons(XRNode node)
+        {
+            var dev = InputDevices.GetDeviceAtXRNode(node);
+            return dev.isValid &&
+                   (XRFeature.Bool(dev.deviceId, "DpadUp", out _) || XRFeature.Bool(dev.deviceId, "DpadDown", out _) ||
+                    XRFeature.Bool(dev.deviceId, "DpadLeft", out _) || XRFeature.Bool(dev.deviceId, "DpadRight", out _));
+        }
+        // Steam Frame (and some runtimes) expose a true physical analog D-pad as a 2D axis.
+        bool HasDpadAxis(XRNode node)
+        {
+            var dev = InputDevices.GetDeviceAtXRNode(node);
+            if (!dev.isValid) return false;
+            return XRFeature.Vector2(dev.deviceId, "Dpad", out _) || XRFeature.Vector2(dev.deviceId, "dpad", out _) ||
+                   XRFeature.Vector2(dev.deviceId, "DPad", out _);
+        }
+
+        var foundNode = XRNode.LeftHand;
+        var foundAnalog = false;
+        var found = HasDpadButtons(XRNode.LeftHand);
+        if (!found) { foundAnalog = HasDpadAxis(XRNode.LeftHand); found = foundAnalog; }
+        if (!found && HasDpadButtons(XRNode.RightHand)) { found = true; foundNode = XRNode.RightHand; foundAnalog = false; }
+        if (!found && HasDpadAxis(XRNode.RightHand)) { found = true; foundNode = XRNode.RightHand; foundAnalog = true; }
+
+        if (string.Equals(mode, "On", StringComparison.OrdinalIgnoreCase))
+        {
+            // Force mode: prefer left, but accept right; if neither reports valid yet, keep left.
+            var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+            var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+            foundNode = left.isValid ? XRNode.LeftHand : (right.isValid ? XRNode.RightHand : XRNode.LeftHand);
+            found = left.isValid || right.isValid;
+            var dev = InputDevices.GetDeviceAtXRNode(foundNode);
+            foundAnalog = dev.isValid && (XRFeature.Vector2(dev.deviceId, "Dpad", out _) || XRFeature.Vector2(dev.deviceId, "dpad", out _) || XRFeature.Vector2(dev.deviceId, "DPad", out _));
+        }
+
+        // Fallback: a real D-pad delivered through the Input System gamepad (Steam Input turns the
+        // Steam Frame left controller's physical D-pad into the XInput gamepad's dpad).
+        s_dpadFromGamepad = false;
+        if (!found)
+        {
+            var pad = Gamepad.current;
+            if (pad != null && pad.dpad != null)
+            {
+                found = true;
+                s_dpadFromGamepad = true;
+            }
+        }
+
         if (found && !s_physDpadFound)
-            Plugin.Logger.LogInfo("[Touch] Physical D-pad found on the left controller: Dpad* read it directly");
+        {
+            var where = s_dpadFromGamepad ? "the Input System gamepad" : $"{foundNode} controller";
+            var kind = s_dpadFromGamepad ? "dpad control" : (foundAnalog ? "analog axis" : "buttons");
+            Plugin.Logger.LogInfo($"[Touch] Physical D-pad found on {where} ({kind}, mode={mode}): Dpad* read it directly");
+        }
         if (!found && !s_physDpadFound && !s_physDpadHinted && Time.unscaledTime > 5f)
         {
             s_physDpadHinted = true;
-            Plugin.Logger.LogInfo("[Touch] No physical D-pad found: the stick-based D-pads stay as configured");
+            Plugin.Logger.LogInfo("[Touch] No physical D-pad found (checked OpenXR left/right buttons+axis, and the Input System gamepad). Set Controls.PhysicalDpadMode=On to force.");
         }
         s_physDpadFound = found;
+        if (found) { s_physDpadNode = foundNode; s_physDpadAnalog = foundAnalog; }
         return found;
     }
 
@@ -1146,48 +1303,71 @@ public class TouchKeys : MonoBehaviour
     {
         if (!PhysicalDpadPresent())
             return false;
-        var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-        bool B(string usage) => XRFeature.Bool(left.deviceId, usage, out var v) && v;
+
+        if (s_dpadFromGamepad)
+        {
+            var pad = Gamepad.current;
+            if (pad == null || pad.dpad == null)
+                return false;
+            var d = pad.dpad.ReadValue();
+            return d.sqrMagnitude > 0.01f && Vector2.Dot(d.normalized, dir.normalized) > 0.5f;
+        }
+
+        var dev = InputDevices.GetDeviceAtXRNode(s_physDpadNode);
+        if (!dev.isValid)
+            return false;
+
+        // Prefer boolean D-pad clicks (OpenXR dpad_*/click). Also support true analog D-pad axis (Steam Frame).
+        bool B(string usage) => XRFeature.Bool(dev.deviceId, usage, out var v) && v;
         var v2 = new Vector2((B("DpadRight") ? 1f : 0f) - (B("DpadLeft") ? 1f : 0f),
                             (B("DpadUp") ? 1f : 0f) - (B("DpadDown") ? 1f : 0f));
-        return Vector2.Dot(v2, dir) > 0.5f;
+
+        if (v2.sqrMagnitude < 0.01f)
+        {
+            // Analog D-pad axis (Vector2). Try common usage names.
+            Vector2 axis = default;
+            bool hasAxis = XRFeature.Vector2(dev.deviceId, "Dpad", out axis) ||
+                           XRFeature.Vector2(dev.deviceId, "dpad", out axis) ||
+                           XRFeature.Vector2(dev.deviceId, "DPad", out axis);
+            if (hasAxis)
+                v2 = axis;
+        }
+
+        if (v2.sqrMagnitude < 0.01f)
+            return false;
+        return Vector2.Dot(v2.normalized, dir.normalized) > 0.5f;
     }
 
     internal static bool IsPressed(string button)
     {
         if (DpadDirs.TryGetValue(button, out var pad))
         {
-            // The real D-pad is the primary layer; the second layer is the same D-pad with its layer held
-            if (!pad.leftStick && !WeaponBench.Open && PhysicalDpadDirection(pad.dir))
-                return true;
-            if (pad.leftStick && LeftDpadHeld() && PhysicalDpadDirection(pad.dir))
-                return true;
-            if (!(pad.leftStick ? LeftDpadHeld() : DpadHeld()))
+            // Physical D-pad only: direct, like a D-pad. No resting-state modifiers, no cross-hand stick chords.
+            // If a real D-pad is not detected, D-pad actions do nothing (set PhysicalDpadMode=On to force).
+            // While driving, the weapon/gear D-pad layers are off.
+            if (InVehicle())
             {
                 s_dpadDown[button] = false;
                 return false;
             }
-            var dir = pad.dir;
-            var v = Stick(InputDevices.GetDeviceAtXRNode(pad.leftStick ? XRNode.LeftHand : XRNode.RightHand));
-            var along = Vector2.Dot(v, dir);
-            // Pressed past 70% (and more that way than sideways); let go only once back under 40%. Without the gap a
-            // single flick chattered across 70% and counted as a double tap (LeftDpadRight: grenades did the unjam,
-            // 2026-11-04)
-            s_dpadDown.TryGetValue(button, out var was);
-            var now = was
-                ? along > 0.4f
-                : along > 0.7f && along > Mathf.Abs(v.x * dir.y) + Mathf.Abs(v.y * dir.x);
-            s_dpadDown[button] = now;
-            return now;
+            if (!PhysicalDpadPresent())
+            {
+                s_dpadDown[button] = false;
+                return false;
+            }
+            if (!pad.leftStick)
+            {
+                if (WeaponBench.Open) { s_dpadDown[button] = false; return false; }
+                return PhysicalDpadDirection(pad.dir);
+            }
+            if (!LeftDpadHeld()) { s_dpadDown[button] = false; return false; }
+            return PhysicalDpadDirection(pad.dir);
         }
         if (!Buttons.TryGetValue(button, out var b))
             return false;
         // Manual reload (Controls.ManualReload): the left grip takes magazines from the belt, so it doesn't sprint
         // while the hand is there or holding one
         if (ManualReload.TakesLeftGrip && string.Equals(button, "LeftGrip", StringComparison.OrdinalIgnoreCase))
-            return false;
-        // Right stick held in + left stick click = recenter (UpdateStickRecenter): that left click isn't Prone
-        if (s_stickComboLeft && string.Equals(button, "LeftStickClick", StringComparison.OrdinalIgnoreCase))
             return false;
         var d = InputDevices.GetDeviceAtXRNode(b.hand);
         // Steam Frame keeps all four face buttons (and the menu) on the right hand: use that source if the
@@ -1206,12 +1386,7 @@ public class TouchKeys : MonoBehaviour
         if (!d.isValid)
             return false;
         if (b.analog)
-        {
-            var down = XRFeature.Float(d.deviceId, b.usage, out var v) && v > 0.5f;
-            if (string.Equals(button, "LeftTrigger", StringComparison.OrdinalIgnoreCase) && LeftTriggerGrabs(down))
-                return false;
-            return down;
-        }
+            return XRFeature.Float(d.deviceId, b.usage, out var v) && v > 0.5f;
         var have = XRFeature.Bool(d.deviceId, b.usage, out var p);
         if (button == "Menu")
             LogMenuRaw(have, p);
@@ -1222,27 +1397,24 @@ public class TouchKeys : MonoBehaviour
     // to the gun, one click of the trigger attaches your hand to the front of the gun"; they chose the left trigger):
     // that press puts the hand on the front grip (LeftHand.RequestGrabFront) and doesn't aim; held on past that, or
     // pressed with the hand already on the gun, it aims as before. Not while holding a magazine
-    private static int s_trigFrame = -1;
-    private static bool s_trigWas, s_trigGrabbing, s_trigResult;
+    // The foregrip toggle is the left grip (2026-12-22, the user): one press grips when the hand
+    // is at the front grip (or already gripping), another lets go. The left trigger always aims.
+    // The grip keeps its own functions (magazine grab, virtual stock); this only reads its edge.
+    private static int s_gripFrame = -1;
+    private static bool s_gripWas;
 
-    private static bool LeftTriggerGrabs(bool down)
+    private static void LeftGripToggles(bool down)
     {
-        if (s_trigFrame == Time.frameCount)
-            return s_trigResult;
-        s_trigFrame = Time.frameCount;
-        // (Only with the hand near the front grip: away from the gun the left trigger aims as normal)
-        if (down && !s_trigWas && Plugin.TouchActive && Plugin.FreeLeftHand.Value &&
-            (LeftHand.CanGrabFront || (LeftHand.Gripped && ControlProfile.FrontGripToggle)) &&
-            !ManualReload.HoldingMagazine)
-        {
-            s_trigGrabbing = true;
-            LeftHand.RequestGrabFront = true;
-        }
-        if (!down)
-            s_trigGrabbing = false;
-        s_trigWas = down;
-        s_trigResult = s_trigGrabbing;
-        return s_trigResult;
+        if (s_gripFrame == Time.frameCount)
+            return;
+        s_gripFrame = Time.frameCount;
+        var pressed = down && !s_gripWas;
+        s_gripWas = down;
+        if (!pressed || !Plugin.TouchActive || !Plugin.FreeLeftHand.Value || ManualReload.HoldingMagazine)
+            return;
+        if (!(LeftHand.CanGrabFront || LeftHand.Gripped))
+            return;
+        LeftHand.RequestGrabFront = true;
     }
 
     // The left menu button never reached the game in testing (SteamVR / Virtual Desktop may keep it for their own
@@ -1280,6 +1452,10 @@ public class TouchKeys : MonoBehaviour
 
         int KeyFor(string action)
         {
+            // The game renamed Laser -> IRLaserLight, then back to LasersToggle in its input enum:
+            // the profile strings still say IRLaserLightsToggle, so accept both names.
+            if (string.Equals(action, "IRLaserLightsToggle", StringComparison.OrdinalIgnoreCase))
+                action = "LasersToggle";
             if (string.Equals(action, "Escape", StringComparison.OrdinalIgnoreCase))
                 return 27; // KeyCode.Escape
             if (string.Equals(action, "Recenter", StringComparison.OrdinalIgnoreCase))
@@ -1328,6 +1504,31 @@ public class TouchKeys : MonoBehaviour
         var changed = parsed.Count != _map.Count || parsed.Exists(m => !_map.Contains(m));
         _map.Clear();
         _map.AddRange(parsed);
+
+        List<Mapping> ParseLayer(string text)
+        {
+            var list = new List<Mapping>();
+            foreach (var part in (text ?? "").Split(','))
+            {
+                var kv = part.Split('=');
+                if (kv.Length != 2)
+                    continue;
+                var button = kv[0].Trim();
+                var action = kv[1].Trim();
+                if (!IsButton(button))
+                    continue;
+                var keyCode = KeyFor(action);
+                if (keyCode == 0)
+                    continue;
+                list.Add(new Mapping { Button = button, Action = action, KeyCode = keyCode });
+            }
+            return list;
+        }
+        // The right-bumper alt layer and the automatic vehicle layer (same button names as TouchMap)
+        _altMap.Clear();
+        _altMap.AddRange(ParseLayer(Plugin.TouchAltMap.Value));
+        _vehicleMap.Clear();
+        _vehicleMap.AddRange(ParseLayer(VehicleMap));
 
         string[] walkActions = { "WalkForward", "WalkBackward", "WalkLeft", "WalkRight" };
         for (var i = 0; i < 4; i++)
@@ -1398,6 +1599,9 @@ public class TouchKeys : MonoBehaviour
     // Right stick up/down as the mouse wheel in menus: a notch every so often, faster the further it's pushed
     private float _scrollAcc;
     private const uint MOUSEEVENTF_WHEEL = 0x0800;
+    // Continuous zoom layer (RightBumper + right stick)
+    private float _zoomAcc;
+    private bool _zoomAltDown;
 
     private void UpdateMenuScroll(float y)
     {
@@ -1461,7 +1665,8 @@ public class TouchKeys : MonoBehaviour
     {
         public int[] Keys;       // double tap (null = none)
         public bool KeysHeld;    // double tap holds Keys while the button is held, not a tap
-        public int[] HoldKeys;   // long press taps these (null = hold the button's own key)
+        public int[] HoldKeys;   // long press presses these (null = hold the button's own key)
+        public bool HoldKeysHeld; // long press keeps HoldKeys down while the button is held (Hold: prefix)
         public int[] Active;     // the combination being pressed now
         public bool ActiveHeld;
         public bool WasDown;
@@ -1534,15 +1739,8 @@ public class TouchKeys : MonoBehaviour
                     {
                         // Long press with its own action: tap those keys once
                         Plugin.Logger.LogInfo($"[Touch] Hold on {m.Button}");
-                        StartCombo(dt.HoldKeys, false);
+                        StartCombo(dt.HoldKeys, dt.HoldKeysHeld);
                         goto case TapState.Combo;
-                    }
-                    // Y held (2026-11-11, the user: "Y as a longer press for the scope; a quick press changes fire
-                    // rate"): on a gun with a zoom scope, a long press of the Firemode button zooms in/out
-                    if (string.Equals(m.Action, "Firemode", StringComparison.OrdinalIgnoreCase) && PadMacros.ZoomScope("Y held"))
-                    {
-                        Go(TapState.Holding);
-                        break;
                     }
                     // Long press: hold the button's own key for as long as the button is held
                     LogTap(m, "hold");
@@ -1624,9 +1822,7 @@ public class TouchKeys : MonoBehaviour
     // Recenter: hold the RIGHT GRIP for a second (the user's choice, 2026-11-10, after holding the right stick down
     // proved awkward: the pushes reached only a third to half way, mostly sideways). A short squeeze still toggles the
     // virtual stock (now on release, see VirtualStock)
-    private const float HoldRecenterTime = 1f;
-    private float _recenterHeld;
-    private bool _recenterDone, _gripRecentered, _recenterGripDown;
+    private bool _recenterDone, _gripRecentered, _recenterGripDown, _recenterYWas;
 
     // ---- Weapon switching by reaching (the user, 2026-11-10) ----
     // Right hand over the right shoulder + grip: the second main weapon (and back to the main one); right hand down
@@ -1665,28 +1861,12 @@ public class TouchKeys : MonoBehaviour
         return true;
     }
 
-    // Recenter by the sticks (2026-11-11, the user: the recenter didn't seem to work; "when you hold down the right
-    // stick, as in click, and then you click the left stick while the right one is pressed, it re-centers"). The left
-    // click doesn't go prone while the right stick is held in (IsPressed), until it's let go
-    private static bool s_stickComboLeft;
-    private bool _leftClickWas;
-
-    private void UpdateStickRecenter(UnityEngine.XR.InputDevice right)
+    // Recenter is one chord only: right grip + Y (2026-12-23, the owner). While the right grip
+    // is held, Y does nothing else (base firemode and the alt IR laser are suppressed).
+    private static bool RightGripDown()
     {
-        var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-        var rightIn = right.isValid && XRFeature.Bool(right.deviceId, "Primary2DAxisClick", out var r) && r;
-        var leftIn = left.isValid && XRFeature.Bool(left.deviceId, "Primary2DAxisClick", out var l) && l;
-        if (leftIn && !_leftClickWas && rightIn)
-        {
-            s_stickComboLeft = true;
-            HeadTracking.RequestRecenter();
-            Haptics.Pulse(XRNode.RightHand, 0.7f, 0.12f);
-            Haptics.Pulse(XRNode.LeftHand, 0.7f, 0.12f);
-            Plugin.Logger.LogInfo("[Touch] Right stick held in + left stick click: recenter");
-        }
-        if (!leftIn)
-            s_stickComboLeft = false;
-        _leftClickWas = leftIn;
+        var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        return right.isValid && XRFeature.Float(right.deviceId, "Grip", out var v) && v > 0.5f;
     }
 
     private void UpdateHoldRecenter(UnityEngine.XR.InputDevice right, bool inMenu)
@@ -1712,21 +1892,25 @@ public class TouchKeys : MonoBehaviour
                 _gripRecentered = true;
             }
         }
+        var yDown = IsPressed("Y");
+        var yPressed = yDown && !_recenterYWas;
+        _recenterYWas = yDown;
         if (!_recenterGripDown || inMenu || WeaponBench.Open)
         {
-            _recenterHeld = 0f;
             if (!_recenterGripDown)
+            {
                 _recenterDone = false;
+                _recenterYWas = false;
+            }
             return;
         }
-        _recenterHeld += Time.unscaledDeltaTime;
-        if (_recenterDone || _recenterHeld < HoldRecenterTime)
+        if (_recenterDone || !yPressed)
             return;
         _recenterDone = true;
         _gripRecentered = true;
         HeadTracking.RequestRecenter();
         Haptics.Pulse(XRNode.RightHand, 0.7f, 0.12f);
-        Plugin.Logger.LogInfo("[Touch] Right grip held: recenter");
+        Plugin.Logger.LogInfo("[Touch] Right grip + Y: recenter");
     }
 
     // A tap of the Reload button with hand reloading on drops the magazine instead (ManualReload.AskDrop)
@@ -1817,11 +2001,15 @@ public class TouchKeys : MonoBehaviour
             var kv = part.Split('=');
             if (kv.Length != 2 || !IsButton(kv[0].Trim()))
                 continue;
-            var keys = ParseKeys(kv[1]);
+            var value = kv[1].Trim();
+            var held = value.StartsWith("Hold:", StringComparison.OrdinalIgnoreCase);
+            var keys = ParseKeys(held ? value.Substring(5) : value);
             if (keys == null)
                 continue;
-            Entry(kv[0].Trim()).HoldKeys = keys;
-            described.Add($"{kv[0].Trim()} held = {Describe(keys)}");
+            var e = Entry(kv[0].Trim());
+            e.HoldKeys = keys;
+            e.HoldKeysHeld = held;
+            described.Add($"{kv[0].Trim()} held = {(held ? "hold " : "")}{Describe(keys)}");
         }
         if (described.Count > 0)
             Plugin.Logger.LogInfo("[Touch] Double taps / holds: " + string.Join(", ", described));
@@ -1838,6 +2026,10 @@ public class TouchKeys : MonoBehaviour
             _headLean = 0;
         }
         foreach (var m in _map)
+            Set(m, false);
+        foreach (var m in _altMap)
+            Set(m, false);
+        foreach (var m in _vehicleMap)
             Set(m, false);
         foreach (var w in _walk)
             Set(w, false);

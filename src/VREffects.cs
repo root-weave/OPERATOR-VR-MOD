@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterVolumetricFog;
 using Il2CppInterop.Runtime;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -117,6 +118,11 @@ public class VREffects : MonoBehaviour
                     if (comp == null || !comp.active || _turnedOff.ContainsKey(comp.Pointer))
                         continue;
                     var type = comp.GetIl2CppType().Name;
+                    if (type == "ModernizedVolumetricFog")
+                    {
+                        BetterVolumetricFogOff(v.name);
+                        continue;
+                    }
                     if (type == "Fog" && Plugin.VRPerformance.Value)
                     {
                         VolumetricFogOff(comp, v.name);
@@ -597,6 +603,50 @@ public class VREffects : MonoBehaviour
         p.value = cap;
     }
 
+    // BetterVolumetricFog is the game's own volumetric fog (a ModernizedVolumetricFog volume component plus a
+    // FogRenderer). Its FogInject compute kernels fail to load in this build ("Can't find kernel ..."), so in VR its
+    // passes are forced off through its own diagnostic override. Restored when VR stops.
+    private bool _bvfOff;
+    private FogPassOverride _bvfWas;
+
+    private void BetterVolumetricFogOff(string volume)
+    {
+        if (!Plugin.BetterVolumetricFogOff.Value)
+        {
+            RestoreBetterVolumetricFog();
+            return;
+        }
+        if (_bvfOff)
+            return;
+        try
+        {
+            _bvfWas = FogDiagnostics.passOverride;
+            FogDiagnostics.passOverride = FogPassOverride.ForceOff;
+            _bvfOff = true;
+            Plugin.Logger.LogInfo($"[Effects] BetterVolumetricFog passes forced off in VR (was {_bvfWas}), first seen on volume '{volume}'");
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogWarning($"[Effects] Could not force BetterVolumetricFog off: {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    private void RestoreBetterVolumetricFog()
+    {
+        if (!_bvfOff)
+            return;
+        try
+        {
+            FogDiagnostics.passOverride = _bvfWas;
+            Plugin.Logger.LogInfo($"[Effects] BetterVolumetricFog passes restored to {_bvfWas}");
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogWarning($"[Effects] Could not restore BetterVolumetricFog: {e.Message}");
+        }
+        _bvfOff = false;
+    }
+
     /// <summary>Keeps the distance fog (the woodland's haze) but drops its volumetric part (light shafts), which is costly per eye.</summary>
     private void VolumetricFogOff(VolumeComponent comp, string volume)
     {
@@ -1059,6 +1109,8 @@ public class VREffects : MonoBehaviour
             }
             catch { }
         _hazeThinned.Clear();
+
+        RestoreBetterVolumetricFog();
 
         foreach (var (s, overrideState, value) in _shadowCapped.Values)
         {

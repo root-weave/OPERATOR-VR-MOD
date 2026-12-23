@@ -69,6 +69,7 @@
     <Reference Include="UnityEngine.InputModule"><HintPath>$(InteropDir)\UnityEngine.InputModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.InputSystem"><HintPath>$(InteropDir)\Unity.InputSystem.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="BRGInstancedRenderer"><HintPath>$(InteropDir)\BRGInstancedRenderer.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="BetterVolumetricFog.Runtime"><HintPath>$(InteropDir)\BetterVolumetricFog.Runtime.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.TerrainModule"><HintPath>$(InteropDir)\UnityEngine.TerrainModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(InteropDir)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.UIModule"><HintPath>$(InteropDir)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
@@ -84,7 +85,10 @@
   <Target Name="InstallPlugin" AfterTargets="Build" Condition="'$(SkipInstall)' != 'true'">
     <MakeDir Directories="$(PluginInstallDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginInstallDir)" />
-    <Copy SourceFiles="$(OutDir)UnframeVR.Core.dll" DestinationFolder="$(PluginInstallDir)" Condition="Exists('$(OutDir)UnframeVR.Core.dll')" />
+    <ItemGroup>
+      <UnframeVRDlls Include="$(OutDir)UnframeVR.*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(UnframeVRDlls)" DestinationFolder="$(PluginInstallDir)" />
     <Message Importance="high" Text="Installed $(TargetFileName) to $(PluginInstallDir)" />
   </Target>
 

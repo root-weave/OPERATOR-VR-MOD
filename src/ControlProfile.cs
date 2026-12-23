@@ -14,25 +14,37 @@ internal static class ControlProfile
     internal const string LegacyName = "Legacy";
     internal const string RefinedName = "Refined";
 
-    // Upstream 1.3.0 intent, with the game's Laser -> IRLaserLight rename applied.
+    // The agreed Steam Frame map (systems/Frame-Controls-Map.md §10):
+    //   base: sights, chamber/mag-check, next weapon, grenades, NVG on View
+    //   left bumper layer: the four weapon slots
+    //   right bumper alt layer: lights/IR/inspect/zero/brightness/bipod/drop/ATAK/photo/helmet
     internal const string LegacyTouchMap =
         "RightTrigger=Shoot, LeftTrigger=Aim, A=Run, B=Crouch, X=Reload, Y=Firemode, LeftStickClick=Prone, " +
-        "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=IRLaserLightsToggle, " +
-        "DpadRight=SwitchGrenades, DpadDown=Recenter, LeftDpadUp=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
-        "LeftDpadDown=OpenATAK, LeftDpadRight=SwitchGrenades, Menu=Escape";
+        "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=NextWeapon, " +
+        "DpadRight=SwitchGrenades, DpadDown=ChamberRound, LeftDpadUp=SwitchPrimary, " +
+        "LeftDpadDown=SwitchSecondary, LeftDpadLeft=SwitchSecondPrimary, LeftDpadRight=SwitchSpecialPurpose, " +
+        "Menu=Escape, View=ToggleNVGs";
 
-    internal const string RefinedTouchMap =
-        "RightTrigger=Shoot, LeftTrigger=Aim, A=Run, B=Crouch, X=Reload, Y=Firemode, LeftStickClick=Prone, " +
-        "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=IRLaserLightsToggle, " +
-        "DpadRight=SwitchGrenades, DpadDown=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
-        "LeftDpadDown=OpenATAK, LeftDpadRight=HealthMenu, Menu=Escape";
+    internal const string RefinedTouchMap = LegacyTouchMap;
 
-    // The shipped 1.3.0 string still used the old action name: an untouched cfg from then follows the profile.
+    // Earlier built-in defaults: an untouched cfg holding one of these follows the active profile.
     private const string LegacyTouchMapOldName =
         "RightTrigger=Shoot, LeftTrigger=Aim, A=Run, B=Crouch, X=Reload, Y=Firemode, LeftStickClick=Prone, " +
         "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=LasersToggle, " +
         "DpadRight=SwitchGrenades, DpadDown=Recenter, LeftDpadUp=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
         "LeftDpadDown=OpenATAK, LeftDpadRight=SwitchGrenades, Menu=Escape";
+
+    private const string LegacyTouchMapV2 =
+        "RightTrigger=Shoot, LeftTrigger=Aim, A=Run, B=Crouch, X=Reload, Y=Firemode, LeftStickClick=Prone, " +
+        "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=IRLaserLightsToggle, " +
+        "DpadRight=SwitchGrenades, DpadDown=Recenter, LeftDpadUp=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
+        "LeftDpadDown=OpenATAK, LeftDpadRight=SwitchGrenades, Menu=Escape";
+
+    private const string RefinedTouchMapV2 =
+        "RightTrigger=Shoot, LeftTrigger=Aim, A=Run, B=Crouch, X=Reload, Y=Firemode, LeftStickClick=Prone, " +
+        "RightStickClick=Interact, DpadUp=SwitchBetweenSights, DpadLeft=IRLaserLightsToggle, " +
+        "DpadRight=SwitchGrenades, DpadDown=ToggleNVGs, LeftDpadLeft=NextWeapon, " +
+        "LeftDpadDown=OpenATAK, LeftDpadRight=HealthMenu, Menu=Escape";
 
     private static bool? s_runtimeOverride;
 
@@ -63,7 +75,10 @@ internal static class ControlProfile
     private static bool IsBuiltIn(string value)
     {
         var v = Normalize(value);
-        return v == Normalize(LegacyTouchMap) || v == Normalize(RefinedTouchMap) || v == Normalize(LegacyTouchMapOldName);
+        foreach (var built in new[] { LegacyTouchMap, RefinedTouchMap, LegacyTouchMapOldName, LegacyTouchMapV2, RefinedTouchMapV2 })
+            if (v == Normalize(built))
+                return true;
+        return false;
     }
 
     private static string Normalize(string value)
@@ -80,9 +95,10 @@ internal static class ControlProfile
         return string.Join(", ", parts);
     }
 
-    // Profile-resolved semantics. Legacy follows the 1.3.0 notes: the front grip lets go when
-    // the hand moves away, Interact is a plain click, and the bench turns with the trigger.
-    internal static bool FrontGripToggle => !Legacy && Plugin.FrontGripToggle.Value;
+    // Profile-resolved semantics. Legacy follows the 1.3.0 notes for interact/bench, but the
+    // foregrip is a plain toggle in both profiles: the same button (left trigger) grips and
+    // lets go, so neither hand distance nor resting position decides it (VR accessibility/rest).
+    internal static bool FrontGripToggle => Plugin.FrontGripToggle.Value;
     internal static bool HoldToInteract => !Legacy && Plugin.HoldToInteract.Value;
     internal static string BenchRotateButton => Legacy ? "Game" : Plugin.BenchRotateButton.Value;
 

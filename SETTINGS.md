@@ -16,7 +16,7 @@ Generated from the Config.Bind calls in src/Plugin.cs by settings-doc.ps1 - do n
 
 | Setting | Default | What it does |
 |---|---|---|
-| `StereoRenderMode` | `OpenXRNative.RenderMode.MultiPass` | MultiPass renders each eye separately and works with the game's shaders. SinglePassInstanced is faster but only draws the left eye in this game. Takes effect the next time VR starts (F4). |
+| `StereoRenderMode` | `UnframeVR.Sdk.StereoRenderMode.MultiPass` | MultiPass renders each eye separately and works with the game's shaders. SinglePassInstanced is faster but only draws the left eye in this game. Takes effect the next time VR starts (F4). |
 | `RenderScale` | `0.8` | Size of each eye's image compared with what the headset asks for (0.3 to 1.5). Lower = faster but blurrier. Takes effect the next time VR starts (F4). |
 | `AntiAliasing` | `true` | If the game's anti-aliasing is off, use SMAA while VR runs (edges shimmer much more in VR). |
 | `AaMode` | `"Game"` | Anti-aliasing mode on the main camera while VR runs: Game (the game's own), None (sharpest, aliased), FXAA (soft), TAA (smooth but ghosts when you move - worst in VR), SMAA (sharp and cheap). Restored when VR stops. |
@@ -45,7 +45,7 @@ Generated from the Config.Bind calls in src/Plugin.cs by settings-doc.ps1 - do n
 | `GroundTessellation` | `false` | Keep the terrain material's tessellation (extra small bumps made on the graphics card) on the stand-in ground. |
 | `GroundUsesTerrainMaterial` | `true` | Draw the stand-in ground (used instead of Unity Terrain in VR) with the terrain's own material, which blends paths and grass smoothly. Turn off if the ground shows pink, black or invisible: it then uses one plain texture per patch instead. |
 | `FoliageOcclusionCulling` | `false` | Leave the tree/grass renderer's GPU occlusion culling on in VR. Off by default: it hides objects using the previous frame, which in VR is the other eye, so trees and grass popped in and out. |
-| `DepthSubmission` | `OpenXRNative.DepthSubmissionMode.None` | Whether each eye's depth image is sent to the VR runtime as well. None by default: in some levels the right eye stopped updating. Takes effect the next time VR starts (F4). |
+| `DepthSubmission` | `UnframeVR.Sdk.DepthSubmissionMode.None` | Whether each eye's depth image is sent to the VR runtime as well. None by default: in some levels the right eye stopped updating. Takes effect the next time VR starts (F4). |
 | `SkipExtraCameras` | `true` | While VR runs, stop other cameras (ones that render into textures, e.g. in-game screens) from rendering. In some levels one of them left the right eye frozen and the left eye flickering. |
 | `OnlineViewDistance` | `150` | Draw distance (metres) while other human players are in the game, where the processor is the limit. 0 keeps Rendering.ViewDistance. |
 | `OnlineLodScale` | `0.6` | While other human players are in the game, multiply the level-of-detail bias by this too (lower = far objects switch to simpler versions sooner). 1 = same as offline. |
@@ -54,6 +54,7 @@ Generated from the Config.Bind calls in src/Plugin.cs by settings-doc.ps1 - do n
 | `GpuSpikeWatch` | `true` | If the graphics card suddenly gets much slower and stays slow (e.g. 45 -> 5 fps), log what's in view and briefly switch likely features off to find the cause ('[GpuSpike]' lines). Once per game. |
 | `NoHaze` | `false` | In VR, switch off the game's fog / atmosphere haze completely: distant things look sharp and colours clear, but far trees can shimmer and the draw-distance edge shows. Rendering.HazeThinning is the gentler option. |
 | `HazeThinning` | `4` | In VR, make the game's haze this many times thinner: near and mid-range look clear and colourful, the far distance stays gently softened (hides shimmering trees and the draw-distance edge). 1 = the game's haze. |
+| `BetterVolumetricFogOff` | `true` | In VR, force the game's volumetric fog system (BetterVolumetricFog) to skip its passes. In the current game build its FogInject compute kernels fail to load, which can smear fog over the whole view; with this off the game's fog runs as it does flat. Restored when VR stops. |
 | `LookPreview` | `false` | Once per game, 40 s into the first mission in VR, show four looks for 8 s each (twice), labelled in the headset: 1 normal, 2 no haze (fog off), 3 raw colours (post-processing off), 4 both. Then back to normal. |
 | `GpuAudit` | `false` | Speed test: once per game, a minute into the first mission in VR, switch each graphics feature off for about two seconds and log what it costs the GPU ('[GpuAudit]' lines). Takes about two minutes; stand still. The controllers buzz briefly at the start and longer at the end. |
 | `CheapScopes` | `true` | In VR a scope's picture skips the effects you can't see in a small lens (the same ones the eyes skip, plus ambient occlusion and decals), so aiming costs less. |
@@ -88,10 +89,18 @@ Generated from the Config.Bind calls in src/Plugin.cs by settings-doc.ps1 - do n
 | `ForceKeyboardMouse` | `false` | Use keyboard and mouse even when VR controllers are detected: the Touch mappings, the IRLaserLight and the touch hand aim are all off, whatever TouchControls says. F8 toggles it while playing. |
 | `ControlProfile` | `ControlProfile.LegacyName` | Which control style the Touch controllers use. Legacy = the upstream 1.3.0 layout and behaviour (the parity reference in systems/Controls-Parity.md), adapted to the current game. Refined = the newer style. TouchMap follows the profile unless you have edited TouchMap yourself. Takes effect at once. |
 | `TouchMap` | `ControlProfile.DefaultTouchMap` | Touch button = game action. Buttons: A, B, X, Y, RightTrigger, LeftTrigger, RightGrip, LeftGrip, RightStickClick, LeftStickClick, LeftThumbrest, RightThumbrest, Menu, the virtual D-pad DpadUp, DpadDown, DpadLeft, DpadRight (right stick while TouchDpadButton is held; DpadUp = sight switch: flips a magnifier up, the next push flips it down) and the left one LeftDpadUp/Down/Left/Right (left stick while TouchLeftDpadButton is held). Actions: any of the game's (WalkForward, Sprint, Crouch, Prone, Kick, HealthMenu, Interact, Aim, Shoot, Reload, Firemode, Vault, LeanLeft, LeanRight, FreeLean, SwitchPrimary, SwitchSecondary, SwitchGrenades, ToggleNVGs, OpenATAK, CheckMag, Inspect, ...), Escape, Recenter (the view, like F10), NextWeapon (the next weapon you carry, as NextWeaponKey) or Run (click to start running, click again to walk; also stops when you stop moving forward, as RunKey) or ChamberRound (unjam / chamber a round, Left ShiftT in order, as ManualReloadKey). |
-| `TouchDoubleTap` | `"X=LeftShift+T, Y=Hold:Tab, LeftDpadRight=LeftShift+T, B=Hold:Space"` | Touch button = keys pressed together when you double-tap it (instead of its normal action on the second tap). Keys use Unity names joined with, e.g. LeftShiftT, LeftControlR, Mouse2. Hold: in front (B=Hold:Space, vault) keeps them down while the button stays held (at least 0.6 s). Separate entries with commas. |
-| `TouchHold` | `"B=Space, A=Mouse3"` | Touch button = keys tapped when you hold it down (instead of holding its own action), e.g. B=Space: tap B crouches, hold B kicks. Keys as in TouchDoubleTap. Separate entries with commas. |
-| `TouchDpadButton` | `"LeftThumbrest"` | Hold this Touch button to make the right stick a virtual D-pad (DpadUp/Down/Left/Right in TouchMap); the right stick doesn't turn you while it's held. LeftThumbrest = left thumb resting on its thumbrest; LeftGrip also works. Don't also map it in TouchMap. Empty = no virtual D-pad. |
+| `TouchDoubleTap` | `"X=LeftShift+T, Y=Hold:Tab, B=Hold:Space, DpadUp=Alpha2, DpadLeft=Alpha1, DpadRight=Alpha3, " +
+            "DpadDown=Alpha4, LeftStickClick=Mouse3, RightStickClick=Mouse4, View=P"` | Touch button = keys pressed together when you double-tap it (instead of its normal action on the second tap). Keys use Unity names joined with, e.g. LeftShiftT, LeftControlR, Mouse2. Hold: in front (B=Hold:Space, vault) keeps them down while the button stays held (at least 0.6 s). Separate entries with commas. |
+| `TouchHold` | `"B=Space, DpadDown=Hold:R"` | Touch button = keys tapped when you hold it down (instead of holding its own action), e.g. B=Space: tap B crouches, hold B kicks. Keys as in TouchDoubleTap. Separate entries with commas. |
+| `TouchDpadButton` | `"LeftThumbrest"` | Hold this Touch button to make the right stick a virtual D-pad (DpadUp/Down/Left/Right in TouchMap); the right stick doesn't turn you while it's held. LeftThumbrest = left thumb resting on its thumbrest; LeftGrip also works. Don't also map it in TouchMap. Empty = no virtual D-pad. When a physical D-pad is detected (Steam Frame, PhysicalDpadMode=Auto), the real D-pad is used directly instead. |
 | `TouchLeftDpadButton` | `"RightThumbrest"` | Hold this Touch button to make the left stick a second virtual D-pad (LeftDpadUp/Down/Left/Right in TouchMap); you don't walk while it's held. RightThumbrest = right thumb resting on its thumbrest. Empty = no left virtual D-pad. |
+| `TouchLeftDpadFallbackButton` | `"LeftBumper"` | The second D-pad layer button used when TouchLeftDpadButton is not on this controller (Steam Frame has a left D-pad and a left bumper, not a right thumbrest). Empty = no fallback layer. |
+| `TouchAltButton` | `"RightBumper"` | Hold this button for the alt layer: the buttons in TouchAltMap do their alt action instead of their normal one while it is held (Steam Frame's right bumper). Empty = no alt layer. |
+| `TouchAltMap` | `"A=FlashlightsToggle, Y=LasersToggle, X=Inspect, B=CantWeapon, DpadUp=ScopeZeroUp, " +
+            "DpadDown=ScopeZeroDown, DpadLeft=ReticleBrightnessDecrease, DpadRight=ReticleBrightnessIncrease, " +
+            "LeftStickClick=ToggleBipod, RightStickClick=DropWeapon, Menu=OpenATAK, View=TogglePhotoUI, " +
+            "LeftBumper=HelmetLights"` | Button = game action while TouchAltButton is held (same button names as TouchMap, same action names as the game's). The normal action is suppressed while the alt one is held. Separate entries with commas. |
+| `PhysicalDpadMode` | `"Auto"` | Whether DpadUp/Down/Left/Right read the left controller's real D-pad: Auto (use it when the controller offers one), On (always try) or Off (always use the stick-based virtual D-pads). |
 | `TouchTurnSpeed` | `900` | How fast the right stick turns you (mouse pixels per second at full tilt). |
 | `TouchLookUpDown` | `0` | How much the right stick's up/down moves the view up/down (0 = not at all; in VR you look up and down with your head). |
 | `HandAimPitch` | `true` | Aim up and down by pointing the right controller: the game's aim (which the gun follows) is steered to where your hand points. The view still follows your head. Left/right stays on the right stick. |
@@ -232,4 +241,10 @@ Generated from the Config.Bind calls in src/Plugin.cs by settings-doc.ps1 - do n
 | Setting | Default | What it does |
 |---|---|---|
 | `Diagnostics` | `false` | Extra test tools used while building the mod (menu/laptop/interaction logging, the unused virtual gamepad). Off for speed. Takes effect at the next game start. |
+
+## [Diagnostics]
+
+| Setting | Default | What it does |
+|---|---|---|
+| `HarnessDebug` | `false` | Harness debug mode for live run capture: emits periodic [Harness] heartbeat lines (VR/profile/dpad/foregrip/fps) and enables the VR input probe. Low overhead (one line every 5s) and designed for .\\run-harness.ps1 -SkipBuild -SkipLaunch. |
 

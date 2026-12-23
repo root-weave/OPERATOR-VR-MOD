@@ -63,6 +63,9 @@ public class VRInputProbe : MonoBehaviour
         "Primary2DAxisTouch", "Secondary2DAxis", "Secondary2DAxisClick", "Secondary2DAxisTouch",
         "MenuButton", "ViewButton", "ThumbrestTouch", "LeftBumper", "RightBumper",
         "DpadUp", "DpadDown", "DpadLeft", "DpadRight",
+        // Analog / alternative D-pad names (Steam Frame controllers vary by runtime)
+        "Dpad", "DPad", "dpad", "DpadX", "DpadY", "DPadX", "DPadY",
+        "Trackpad", "Thumbstick", "Joystick", "HapticCapabilities",
     };
 
     private void Read(XRInputDevice device, string who, string usage)
@@ -105,6 +108,19 @@ public class VRInputProbe : MonoBehaviour
         {
             _gamepadLogged = true;
             Plugin.Logger.LogInfo($"[Probe] Input System gamepad: '{pad.name}' [{pad.layout}]");
+            try
+            {
+                var names = new List<string>();
+                foreach (var c in pad.allControls)
+                {
+                    var p = (c.path ?? "").ToLowerInvariant();
+                    if (p.Contains("dpad") || p.Contains("stick") || p.Contains("track") || p.Contains("touch") || p.Contains("menu"))
+                        names.Add(c.path);
+                }
+                Plugin.Logger.LogInfo($"[Probe] Gamepad controls ({pad.allControls.Count}, dpad/stick/touch): " +
+                                      string.Join(", ", names));
+            }
+            catch (Exception e) { Plugin.Logger.LogInfo($"[Probe] Gamepad control dump: {e.GetType().Name}"); }
         }
         var dpad = pad.dpad.ReadValue();
         var state = $"dpad=({dpad.x:0.00}, {dpad.y:0.00}) " +

@@ -23,7 +23,7 @@ public class LeftHand : MonoBehaviour
     // (0.12 until 2026-11-11: the user asked for the hand to take the front of the gun by itself as it comes near,
     // no button, on every gun; they had been squeezing the grip to "grab" it)
     private const float GripDistance = 0.16f;
-    private const float ReleaseDistance = 0.26f;
+    private const float ReleaseDistance = 0.34f;
     // How quickly the arm blends between the game's grip and the free hand (per second)
     private const float BlendSpeed = 8f;
 
@@ -947,7 +947,7 @@ public class LeftHand : MonoBehaviour
             _gripped = false;
             Plugin.Logger.LogInfo($"[LeftHand] Let go of the gun ({gripGap:0.00} m from the grip; hand offset {local}, learnt {_posOffset})");
         }
-        else if (!_gripped && gripGap < GripDistance && !byTrigger)
+        else if (!_gripped && gripGap < GripDistance && !byTrigger && !ControlProfile.FrontGripToggle)
         {
             _gripped = true;
             Plugin.Logger.LogInfo($"[LeftHand] Gripped the gun ({gripGap:0.00} m from the grip)");

@@ -76,15 +76,16 @@ public class MagnifierLive : MonoBehaviour
                 _nextFind = Time.unscaledTime + 1f;
                 FindMagnifiers();
             }
+            // Always live, flipped up or down: a lens does not stop being a lens (the owner's rule).
             var any = false;
             foreach (var f in _flips)
-                if (f != null && f.TargetIndex != f.StowedIndex && f.gameObject.activeInHierarchy)
+                if (f != null && f.gameObject.activeInHierarchy)
                 {
                     any = true;
                     Keep(f);
                 }
             if (!any && _drawing)
-                Stop("magnifier flipped down or put away");
+                Stop("magnifier put away");
             foreach (var sc in _gunScopes)
                 if (sc != null)
                     KeepScope(sc);
@@ -359,35 +360,52 @@ public class MagnifierLive : MonoBehaviour
         return s.shown;
     }
 
-    // The pale slice in the scope (15:26 footage: a pale band down the right of the Elcan's picture for the whole time
-    // aimed, not just at the start). Its camera sits inside the scope 2.6 cm off its middle (the "Dual Render"
-    // parallax, log) and draws everything from 1 cm in front of it: the scope's own insides, its front lens and the
-    // gun's parts can end up in its picture. A real scope shows nothing that close, so with the Touch controllers the
-    // scope camera now starts drawing 30 cm out. (PS5 pad: as the game has it)
-    private const float ScopeNear = 0.30f;
-    private readonly Dictionary<IntPtr, (Camera cam, float near)> _nearWas = new();
+    // The old ScopeNear plane was removed (2026-12-23, the owner: "if the gun is in the way the gun is
+    // in the way" - no arbitrary plane "just in case"). It was also dead code: NearClip had no caller.
+    private readonly Dictionary<IntPtr, bool> _lastUp = new();
+    private readonly HashSet<IntPtr> _reticleLogged = new();
 
+    // One-shot evidence for the missing collimator reticle inside the magnifier: the scope camera's
+    // mask and every reticle-like renderer's layer / whether the mask includes it.
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
-    private void NearClip(Camera cam)
+    private void LogReticleInfo(UltimateScopes.ScopeController sc, Camera cam)
     {
-        var key = cam.Pointer;
-        if (Plugin.TouchControls.Value)
+        if (!_reticleLogged.Add(cam.Pointer))
+            return;
+        try
         {
-            if (cam.nearClipPlane < ScopeNear - 0.001f)
+            var mask = cam.cullingMask;
+            Plugin.Logger.LogInfo($"[Reticle] scope camera '{cam.name}' mask=0x{mask:X} near={cam.nearClipPlane:0.000} " +
+                                  $"target={(cam.targetTexture != null ? cam.targetTexture.name : "-")}");
+
+            Renderer ret = null;
+            var t = sc.GetType();
+            var prop = t.GetProperty("ReticleRenderer");
+            if (prop != null) ret = prop.GetValue(sc) as Renderer;
+            if (ret == null)
             {
-                if (!_nearWas.ContainsKey(key))
-                {
-                    _nearWas[key] = (cam, cam.nearClipPlane);
-                    if (_logs++ < 60)
-                        Plugin.Logger.LogInfo($"[Scope] '{cam.name}': draws from {ScopeNear * 100f:0} cm out (was {cam.nearClipPlane * 100f:0.#} cm), so nothing of the scope or gun gets into its picture");
-                }
-                cam.nearClipPlane = ScopeNear;
+                var field = t.GetField("ReticleRenderer");
+                if (field != null) ret = field.GetValue(sc) as Renderer;
+            }
+            if (ret != null)
+                Plugin.Logger.LogInfo($"[Reticle] ScopeController.ReticleRenderer '{ret.name}' layer={ret.gameObject.layer} " +
+                                      $"inMask={((mask & (1 << ret.gameObject.layer)) != 0)} enabled={ret.enabled} " +
+                                      $"shader={(ret.sharedMaterial != null ? ret.sharedMaterial.shader.name : "-")}");
+
+            foreach (var o in UnityEngine.Object.FindObjectsByType(Il2CppInterop.Runtime.Il2CppType.Of<Renderer>(), FindObjectsSortMode.None))
+            {
+                var r = o.TryCast<Renderer>();
+                if (r == null) continue;
+                var n = r.name.ToLowerInvariant();
+                if (!n.Contains("reticle") && !n.Contains("sight picture"))
+                    continue;
+                Plugin.Logger.LogInfo($"[Reticle] renderer '{r.name}' layer={r.gameObject.layer} " +
+                                      $"inScopeMask={((mask & (1 << r.gameObject.layer)) != 0)} enabled={r.enabled} active={r.gameObject.activeInHierarchy}");
             }
         }
-        else if (_nearWas.TryGetValue(key, out var was))
+        catch (Exception e)
         {
-            try { cam.nearClipPlane = was.near; } catch { }
-            _nearWas.Remove(key);
+            Plugin.Logger.LogWarning($"[Reticle] probe: {e.GetType().Name}: {e.Message}");
         }
     }
 
@@ -400,6 +418,16 @@ public class MagnifierLive : MonoBehaviour
         // Always live: a piece of glass does not turn off when flipped or when not aimed
         if (LensOn(sc, true) && _logs++ < 40)
             Plugin.Logger.LogInfo($"[Scope] '{sc.name}' lens forced live (always-on behavior)");
+        // Re-enable the camera if the game switched it off with the optic equipped, and keep the
+        // lens pointed at the camera's current texture (Watch was dead code: a re-equipped optic
+        // kept showing its old texture until ADS).
+        if (!cam.enabled)
+        {
+            cam.enabled = true;
+            if (_logs++ < 40)
+                Plugin.Logger.LogInfo($"[Scope] '{sc.name}' scope camera re-enabled (was off while equipped)");
+        }
+        Watch(sc, cam);
     }
 
     [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp]
@@ -413,6 +441,21 @@ public class MagnifierLive : MonoBehaviour
         // Always live: a piece of glass does not turn off when flipped or when not aimed
         if (LensOn(sc, true) && _logs++ < 40)
             Plugin.Logger.LogInfo($"[Magnifier] '{f.name}' lens forced live (always-on behavior)");
+        if (!cam.enabled)
+        {
+            cam.enabled = true;
+            if (_logs++ < 40)
+                Plugin.Logger.LogInfo($"[Magnifier] '{f.name}' scope camera re-enabled (was off while equipped)");
+        }
+        LogReticleInfo(sc, cam);
+        var up = f.TargetIndex != f.StowedIndex;
+        if (!_lastUp.TryGetValue(f.Pointer, out var wasUp) || wasUp != up)
+        {
+            _lastUp[f.Pointer] = up;
+            Plugin.Logger.LogInfo($"[Magnifier] '{f.name}' flipped {(up ? "up" : "down")}: cam '{cam.name}' enabled={cam.enabled} " +
+                                  $"target={(cam.targetTexture != null ? cam.targetTexture.name : "-")} lensEnabled={(sc.LensRenderer != null && sc.LensRenderer.enabled)}");
+        }
+        Watch(sc, cam);
     }
 
     // 2026-11-05, 90 Hz run: "as I turned my head it was still the same picture; moving more to the right it came

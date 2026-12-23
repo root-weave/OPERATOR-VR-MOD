@@ -67,6 +67,9 @@ Write-Host "Deploying to the game..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $GamePlugins | Out-Null
 if (Test-Path $StaleCore) { Remove-Item $StaleCore -Force; Write-Host "Removed stale U2VR.Core.dll" -ForegroundColor Yellow }
 Copy-Item $dll $GamePlugins -Force
+Get-ChildItem (Join-Path $OutDir "UnframeVR.*.dll") -ErrorAction SilentlyContinue | ForEach-Object {
+    Copy-Item $_.FullName $GamePlugins -Force
+}
 foreach ($name in @("Unity.XR.Management.dll", "Unity.XR.OpenXR.dll", "Unity.XR.CoreUtils.dll")) {
     $src = Join-Path $Managed $name
     if (Test-Path $src) { Copy-Item $src $GamePlugins -Force }
@@ -78,6 +81,13 @@ Write-Host "Refreshing the redist folder..." -ForegroundColor Cyan
 if (Test-Path $Redist) { Remove-Item $Redist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Redist | Out-Null
 Copy-Item $dll $Redist -Force
+# The framework DLLs ship next to the plugin; without them the release zip can't run
+$unframeDlls = Get-ChildItem (Join-Path $OutDir "UnframeVR.*.dll") -ErrorAction SilentlyContinue
+if ($unframeDlls) {
+    $unframeDlls | ForEach-Object { Copy-Item $_.FullName $Redist -Force }
+} else {
+    Write-Host "Warning: missing UnframeVR.*.dll (framework assemblies)" -ForegroundColor Yellow
+}
 foreach ($name in @("Unity.XR.Management.dll", "Unity.XR.OpenXR.dll", "Unity.XR.CoreUtils.dll")) {
     $src = Join-Path $Managed $name
     if (Test-Path $src) { Copy-Item $src $Redist -Force }

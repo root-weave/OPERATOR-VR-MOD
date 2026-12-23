@@ -43,6 +43,8 @@ TouchMap (user value, else ControlProfile's default) -> TouchKeys action map
 - The profile does not fork the input path; it only selects defaults and semantics.
 - `Diagnostics = true` adds an F11 test toggle (runtime only, the config is not changed) and
   an edge log (`[Touch] Edge <button> down/up -> <action> (<key>)`).
+- The full queue, including what is blocked and what cannot be switched on yet, is mapped in
+  `systems/Controls-Blueprint.md`.
 
 ## Facts (with evidence)
 - Analog grips rest at 0.4-0.5 with a single 0.6 threshold: `down 1.00 -> up 0.50 ->
