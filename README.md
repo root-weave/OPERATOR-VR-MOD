@@ -2,6 +2,8 @@
 
 > Fan-made mod. Not made by or connected with the developers of OPERATOR. Single-player and private co-op only.
 
+[Download](https://github.com/root-weave/OPERATOR-VR-MOD/releases) | [Gameplay footage](https://www.twitch.tv/videos/2964688588)
+
 ## What this is
 
 OPERATOR VR MOD is an adapter of UnframeVR, the reusable VR framework for Unity IL2CPP HDRP games (the framework lives in its own repository). This project keeps its own name, history, version line and BepInEx plugin identity. It is a fork of the original OPERATOR VR MOD (v1.3.0) by @imhotg-dev.
