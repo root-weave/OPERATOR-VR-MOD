@@ -2,7 +2,17 @@
 
 > Fan-made mod. Not made by or connected with the developers of OPERATOR. Single-player and private co-op only.
 
-[Download](https://github.com/root-weave/OPERATOR-VR-MOD/releases) | [Gameplay footage](https://www.twitch.tv/videos/2964688588)
+<div align="center">
+
+## Download OPERATOR VR MOD
+
+[![Download OPERATOR VR MOD v1.6.0](https://img.shields.io/badge/%E2%AC%87%20Download-OPERATOR%20VR%20MOD%20v1.6.0-blue?style=for-the-badge)](https://github.com/root-weave/OPERATOR-VR-MOD/releases/download/v1.6.0/OPERATOR-VR-MOD-v1.6.0.zip)
+
+Unzip it into your OPERATOR folder (or run `install.bat`) and launch the game.
+
+[Gameplay footage](https://www.twitch.tv/videos/2964688588)
+
+</div>
 
 ## What this is
 
