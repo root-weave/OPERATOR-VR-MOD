@@ -152,7 +152,7 @@ Full map, tap/double/hold semantics and all layers: `systems/Frame-Controls-Map.
 
 ## Honest AI disclosure
 
-This project was developed with the help of AI coding assistants. The AI wrote and edited code, scripts and docs; the owner directed, reviewed and validated every change in-game. The AI did not play the game, did not decide product choices, and the statements above were checked against the code and the recorded run logs.
+This project has a nuanced AI usage history. I manually rebased the code implementing every change by hand until I got the game injecting VR (Post V10 Unity 6.6 and Unity 6.7 engine updates) via Brave Search AI (context-less chat LLM)  then, after that labor, I started to use OpenCode with (Free) large context models. I aim to refine this environment to create a better development cycle that supports this mod and other projects I am starting more work on. I try my best to guide the AI towards my UX-vision and to not let it decide things without proper evidence and facts.
 
 ## Credits
 
